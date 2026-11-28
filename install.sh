@@ -92,6 +92,14 @@ else
   esac
  done
 fi
+# Explicit installer inputs are permitted; reject other inherited application settings.
+for setting in $(compgen -e); do
+ case "$setting" in
+ APP_URL|DB_DATABASE|DB_USERNAME|DB_PASSWORD|DB_HOST|DB_PORT) ;;
+ APP_*|DB_*|DATABASE_URL|MYSQL_*|MAIL_*|QUEUE_*|CACHE_*|SESSION_*|FILESYSTEM_*|AI_*|OPENAI_*|DOCUMENT_SCAN_*|REDIS_*)
+  die "Inherited configuration variable $setting; unset it before proceeding.";;
+ esac
+done
 export APP_URL DB_DATABASE DB_USERNAME DB_PASSWORD DB_HOST DB_PORT
 export INSTALL_MODE=$mode
 # shellcheck source=installer/environment.sh
@@ -101,7 +109,7 @@ source installer/dependencies.sh
 # shellcheck source=installer/verify.sh
 source installer/verify.sh
 configure_environment
-unset DB_PASSWORD
+unset APP_URL DB_DATABASE DB_USERNAME DB_PASSWORD DB_HOST DB_PORT INSTALL_MODE
 install_dependencies "$mode"
 if [[ $mode == production ]]; then
  if ((noninteractive)); then [[ ${CONFIRM_MIGRATE:-} == yes ]] || die 'Set CONFIRM_MIGRATE=yes to authorize migrations.'
