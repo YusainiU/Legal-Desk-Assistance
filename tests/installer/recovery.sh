@@ -75,6 +75,7 @@ manifest
 reject 'Unsafe storage archive member' bash restore.sh "$b" "$dest"
 cp "$tmp/good.tar.gz" "$b/storage.tar.gz"
 manifest
+reject 'Inherited configuration variable DB_HOST' env DB_HOST=production.example.test bash restore.sh "$b" "$dest"
 reject 'Docker group membership' env MOCK_DOCKER=denied bash restore.sh "$b" "$dest"
 reject 'local Docker daemon is running' env MOCK_DOCKER=stopped bash restore.sh "$b" "$dest"
 reject 'local Unix-socket Docker daemon' env MOCK_ENDPOINT=tcp://remote:2375 bash restore.sh "$b" "$dest"
