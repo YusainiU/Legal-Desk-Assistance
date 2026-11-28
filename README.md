@@ -90,7 +90,6 @@ AI_CASE_ASSISTANT_ENABLED=false
 AI_SEARCH_LOCATION=Malaysia
 AI_MANAGEMENT_PROVIDER=openai
 AI_MANAGEMENT_MODEL=gpt-4o-mini
-AI_CASE_ASSISTANT_ENABLED=true
 OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_API_KEY=
 
@@ -495,3 +494,27 @@ Database provisioning reports existing database names and usernames separately. 
 Fresh installations create local storage directories. If storage/app is absent during an update, investigate the configured document storage and confirm it is genuinely empty before authorizing directory creation. The updater checks source readability and backup destination writability before maintenance mode. Backups contain STATUS (INCOMPLETE or COMPLETE) and SHA256SUMS; verify with (cd "$BACKUP" && sha256sum -c SHA256SUMS). COMPLETE means backup operations and checksum verification succeeded, not that a restore was tested. Do not restore an incomplete backup as a full set. On pre-checkout backup failure the updater attempts to exit maintenance mode; verify access before resuming workers. Once checkout begins, failures leave the application offline where possible: inspect the reported phase and backup, and follow the reviewed restore plan. No automatic rollback is performed. Keep backups private and off-host according to policy. Existing backups created by older scripts do not contain these markers. The updater must itself be upgraded or obtained from a reviewed revision before these safeguards apply.
 
 See [Disaster Recovery](Docs/Disaster-Recovery.md) for backup verification and isolated restoration testing.
+
+### Automated recovery drill
+
+On a disposable isolated Linux host with local Docker, Python 3 and the application build prerequisites, use a reviewed installer checkout:
+
+```bash
+bash installer/verify-backup.sh "$BACKUP"
+bash restore.sh "$BACKUP" "$HOME/legal-desk-recovery/new-app"
+```
+
+Set BACKUP to the absolute path of a trusted COMPLETE backup first. The destination must not exist. Recovery checks Docker access and suggests an available loopback MySQL port, restores the previous Git revision, imports SQL into a new MySQL 8.0 container, preserves APP_KEY, restores local storage and builds dependencies. It does not migrate, start workers or perform production cutover. Review effective configuration, stored integration settings and network isolation before launching. See the [Disaster Recovery Guide](Docs/Disaster-Recovery.md).
+
+### Installer validation
+
+```bash
+for script in install.sh update.sh restore.sh installer/*.sh tests/installer/*.sh; do
+    bash -n "$script" || exit 1
+done
+shellcheck -S warning -s bash -x install.sh update.sh restore.sh installer/*.sh tests/installer/*.sh
+bash tests/installer/smoke.sh
+bash tests/installer/recovery.sh
+```
+
+The Installer validation GitHub Actions workflow runs these checks on relevant pushes and pull requests. Recovery tests mock external services; they do not prove a production restore. During development, WSL fresh installation, a forward update without new migrations, manual and automated isolated restoration, and recovery of three fictional PDF documents were reported successful. Latest CI results, post-restore checksum and authorisation comparisons, migration-changing upgrades and production deployment acceptance remain to be verified. The guided tools remain experimental.
