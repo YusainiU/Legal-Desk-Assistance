@@ -35,7 +35,12 @@ with tarfile.open(sys.argv[1],'r:gz') as t:
 PY
 read -rp 'Loopback MySQL port for NEW Docker container [3308]: ' port
 port=${port:-3308}
-[[ $port =~ ^[0-9]{1,5}$ ]] && ((10#$port >= 1024 && 10#$port <= 65535)) || die 'Invalid port'
+if [[ ! $port =~ ^[0-9]{1,5}$ ]]; then
+ die 'Invalid port'
+fi
+if ((10#$port < 1024 || 10#$port > 65535)); then
+ die 'Invalid port'
+fi
 port=$((10#$port))
 container="legal-desk-restore-$(openssl rand -hex 6)"
 printf 'Revision: %s\nDatabase: %s\nDestination: %s\nNew container: %s\nPort: %s\n' "$revision" "$db" "$dest" "$container" "$port"
