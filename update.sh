@@ -5,6 +5,14 @@ cd -- "$(dirname -- "$0")"
 die(){ printf '%s\n' "$*" >&2; exit 1; }
 [[ $(id -u) != 0 ]] || die 'Run as deployment user, not root.'
 [[ $# == 2 ]] || die 'Usage: bash update.sh REVIEWED_REF ABSOLUTE_BACKUP_DIRECTORY'
+# Reject inherited application settings before invoking Laravel or Composer.
+for setting in $(compgen -e); do
+ case "$setting" in
+ APP_*|DB_*|DATABASE_URL|MYSQL_*|MAIL_*|QUEUE_*|CACHE_*|SESSION_*|FILESYSTEM_*|AI_*|OPENAI_*|DOCUMENT_SCAN_*|REDIS_*)
+  printf 'Inherited configuration variable %s; unset it before proceeding.\n' "$setting" >&2
+  exit 1;;
+ esac
+done
 ref=$1
 backup_root=$2
 [[ $ref != -* && $backup_root == /* ]] || die 'Invalid arguments'
@@ -74,7 +82,14 @@ if(($c['driver']??null)!=='mysql'||!empty($c['url'])||!empty($c['unix_socket'])|
 foreach(['host','port','database','username','password'] as $k){
  if(!isset($c[$k])||!is_scalar($c[$k])||preg_match('/[\x00-\x1f]/',(string)$c[$k]))exit(1);
 }
-if(!preg_match('/^[A-Za-z0-9_]+$/',$c['database']))exit(1);
+if(!preg_match('/^[A-Za-z0-9_]{1,64}$/',$c['database']))exit(1);
+$env=Dotenv\Dotenv::createArrayBacked(getcwd())->load();
+foreach(['host'=>'DB_HOST','port'=>'DB_PORT','database'=>'DB_DATABASE','username'=>'DB_USERNAME','password'=>'DB_PASSWORD'] as $key=>$name){
+ if(!array_key_exists($name,$env)||(string)$c[$key] !== (string)$env[$name]){
+  fwrite(STDERR,"Effective database configuration differs from .env: $name\n");exit(1);
+ }
+}
+if(($env['DB_CONNECTION']??'')!=='mysql'||!empty($env['DB_URL'])||!empty($env['DB_SOCKET']))exit(1);
 echo "[client]\n";
 foreach(['host'=>'host','port'=>'port','username'=>'user','password'=>'password'] as $k=>$opt){
  echo $opt.'="'.addcslashes((string)$c[$k],"\\\"")."\"\n";
