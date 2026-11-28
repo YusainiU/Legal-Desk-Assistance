@@ -30,6 +30,9 @@ DB_DATABASE=test DB_USERNAME=test DB_HOST=localhost DB_PORT=3306 DB_PASSWORD=''
 if valid_database_inputs; then echo 'Empty password accepted' >&2; exit 1; fi
 DB_PASSWORD=test-secret
 valid_database_inputs
+DB_DATABASE=invalid-name
+if valid_database_inputs; then echo 'Unsupported database name accepted' >&2; exit 1; fi
+DB_DATABASE=test
 DB_PORT=65536
 if valid_database_inputs; then echo 'Invalid port accepted' >&2; exit 1; fi
 DB_PORT=3306 DB_HOST='localhost;dbname=other'
