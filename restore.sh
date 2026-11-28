@@ -33,19 +33,56 @@ with tarfile.open(sys.argv[1],'r:gz') as t:
         if p.is_absolute() or '..' in p.parts or p.parts[:2]!=('storage','app') or not (m.isfile() or m.isdir()):
             sys.exit('Unsafe storage archive member')
 PY
-read -rp 'Loopback MySQL port for NEW Docker container [3308]: ' port
-port=${port:-3308}
-if [[ ! $port =~ ^[0-9]{1,5}$ ]]; then
- die 'Invalid port'
+# Check the daemon before creating any recovery files.
+if ! docker_error=$(docker info --format '{{.ServerVersion}}' 2>&1); then
+ printf 'Docker connectivity check failed: %s\n' "$docker_error" >&2
+ if [[ $docker_error == *"permission denied"* ]]; then
+  echo 'Check Docker group membership (groups; getent group docker). Activate authorised membership in a fresh session or with newgrp docker. Docker group access is root-equivalent.' >&2
+ else
+  echo 'Check that the local Docker daemon is running and the Docker context is correct.' >&2
+ fi
+ die 'Recovery cancelled before cloning; do not run restore.sh with sudo.'
 fi
-if ((10#$port < 1024 || 10#$port > 65535)); then
- die 'Invalid port'
+# The application connects to localhost; remote Docker daemons are unsupported.
+endpoint=${DOCKER_HOST:-}
+if [[ -z $endpoint ]]; then
+ endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}') || die 'Cannot inspect Docker context'
 fi
-port=$((10#$port))
+[[ $endpoint == unix://* ]] || die 'Recovery requires a local Unix-socket Docker daemon'
+port_available(){
+ python3 - "$1" <<'PY'
+import socket,sys
+try:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", int(sys.argv[1])))
+except OSError:
+    sys.exit(1)
+PY
+}
+default_port=3308
+while ! port_available "$default_port"; do
+ ((default_port+=1))
+ ((default_port<=3399)) || die 'No available suggested port in 3308-3399; free a port and retry'
+done
+while true; do
+ read -rp "Loopback MySQL port for NEW Docker container [$default_port]: " port || die 'Cancelled'
+ port=${port:-$default_port}
+ if [[ ! $port =~ ^[0-9]{1,5}$ ]] || ((10#$port < 1024 || 10#$port > 65535)); then
+  echo 'Invalid port; enter a number from 1024 to 65535.' >&2
+  continue
+ fi
+ port=$((10#$port))
+ if ! port_available "$port"; then
+  printf 'Port %s is already occupied or unavailable; choose another port.\n' "$port" >&2
+  continue
+ fi
+ break
+done
 container="legal-desk-restore-$(openssl rand -hex 6)"
 printf 'Revision: %s\nDatabase: %s\nDestination: %s\nNew container: %s\nPort: %s\n' "$revision" "$db" "$dest" "$container" "$port"
 read -rp 'Confirm trusted backup, disposable test data and isolated recovery host [yes/no]: ' answer
 [[ $answer == yes ]] || die 'Cancelled'
+port_available "$port" || die 'Selected port became unavailable; retry recovery before cloning'
 phase=checkout
 trap 'rc=$?; if ((rc)); then printf "Recovery failed during %s. Inspect %s and container %s; no automatic deletion performed.\n" "$phase" "$dest" "$container" >&2; fi' EXIT
 mkdir -- "$dest"
@@ -58,7 +95,10 @@ app_password=$(openssl rand -hex 32)
 # Construct a minimal drill environment rather than copying live service credentials.
 RECOVERY_PASSWORD="$app_password" bash "$script_dir/installer/recovery-environment.sh" "$backup/environment" "$db" "$port"
 phase=database
-docker run -d --name "$container" -e MYSQL_ROOT_PASSWORD="$root_password" -p "127.0.0.1:$port:3306" mysql:8.0
+if ! docker run -d --name "$container" -e MYSQL_ROOT_PASSWORD="$root_password" -p "127.0.0.1:$port:3306" mysql:8.0; then
+ echo "Docker container creation failed. Check docker ps -a and port $port; inspect the named container and destination before retrying." >&2
+ exit 1
+fi
 ready=0
 for ((i=0;i<90;i++)); do
  if docker exec -e MYSQL_PWD="$root_password" "$container" mysql -h 127.0.0.1 -u root -N -e 'SELECT 1' >/dev/null 2>&1; then ready=1; break; fi
