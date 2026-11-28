@@ -5,6 +5,14 @@ umask 077
 die(){ echo "$*" >&2; exit 1; }
 [[ $(id -u) != 0 ]] || die 'Run as an unprivileged user'
 [[ $# == 2 && $2 == /* ]] || die 'Usage: bash restore.sh BACKUP_DIRECTORY ABSOLUTE_NEW_APP_DIRECTORY'
+# Reject inherited application settings before invoking Laravel or Composer.
+for setting in $(compgen -e); do
+ case "$setting" in
+ APP_*|DB_*|DATABASE_URL|MYSQL_*|MAIL_*|QUEUE_*|CACHE_*|SESSION_*|FILESYSTEM_*|AI_*|OPENAI_*|DOCUMENT_SCAN_*|REDIS_*)
+  printf 'Inherited configuration variable %s; unset it before proceeding.\n' "$setting" >&2
+  exit 1;;
+ esac
+done
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
 backup=$(realpath -e -- "$1")
 dest=$(realpath -m -- "$2")
@@ -101,11 +109,11 @@ if ! docker run -d --name "$container" -e MYSQL_ROOT_PASSWORD="$root_password" -
 fi
 ready=0
 for ((i=0;i<90;i++)); do
- if docker exec -e MYSQL_PWD="$root_password" "$container" mysql -h 127.0.0.1 -u root -N -e 'SELECT 1' >/dev/null 2>&1; then ready=1; break; fi
+ if docker exec -e MYSQL_PWD="$root_password" "$container" mysql --no-defaults -h 127.0.0.1 -u root -N -e 'SELECT 1' >/dev/null 2>&1; then ready=1; break; fi
  sleep 2
 done
 ((ready)) || die 'Recovery MySQL did not become ready'
-docker exec -i -e MYSQL_PWD="$root_password" "$container" mysql -u root < "$backup/database.sql"
+docker exec -i -e MYSQL_PWD="$root_password" "$container" mysql --no-defaults -u root < "$backup/database.sql"
 docker exec -i -e MYSQL_PWD="$root_password" "$container" mysql -u root <<SQL
 CREATE USER 'legal_desk_recovery'@'%' IDENTIFIED BY '$app_password';
 GRANT ALL PRIVILEGES ON \`$db\`.* TO 'legal_desk_recovery'@'%';
