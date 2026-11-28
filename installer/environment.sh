@@ -10,6 +10,10 @@ foreach($values as $key=>$value){
  $pattern='/^'.preg_quote($key,'/').'=.*$/m';
  $text=preg_match($pattern,$text)?preg_replace_callback($pattern,fn()=>$line,$text):$text."\n".$line;
 }
-$f=fopen('.env','x');if(!$f)exit(1);fwrite($f,$text);fclose($f);chmod('.env',0600);
+$f=@fopen('.env','x');
+if(!$f){fwrite(STDERR,"Cannot create .env; existing configuration will not be overwritten.\n");exit(1);}
+$ok=chmod('.env',0600)&&fwrite($f,$text)===strlen($text);
+$closed=fclose($f);
+if(!$ok||!$closed){fwrite(STDERR,"Environment write failed; inspect the partial file before retrying.\n");exit(1);}
 PHP
 }
