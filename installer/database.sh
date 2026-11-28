@@ -2,7 +2,7 @@
 # Shared functions; no side effects when sourced.
 trim_input(){ local v=$1; v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"; printf '%s' "$v"; }
 valid_database_inputs(){
- [[ $DB_DATABASE =~ ^[a-zA-Z0-9_-]{1,64}$ && $DB_USERNAME =~ ^[a-zA-Z0-9_.-]{1,32}$ && $DB_HOST =~ ^[a-zA-Z0-9_.:-]+$ && $DB_PORT =~ ^[0-9]{1,5}$ && -n $DB_PASSWORD ]] || { echo 'Invalid database settings or empty password.' >&2; return 1; }
+ [[ $DB_DATABASE =~ ^[a-zA-Z0-9_]{1,64}$ && $DB_USERNAME =~ ^[a-zA-Z0-9_.-]{1,32}$ && $DB_HOST =~ ^[a-zA-Z0-9_.:-]+$ && $DB_PORT =~ ^[0-9]{1,5}$ && -n $DB_PASSWORD ]] || { echo 'Invalid database settings or empty password.' >&2; return 1; }
  ((10#$DB_PORT >= 1 && 10#$DB_PORT <= 65535)) || return 1
 }
 verify_database_connection(){
@@ -27,12 +27,12 @@ provision_database(){
   printf '%s\n' '1. Linux socket (sudo mysql)' '2. MySQL root password' '3. Custom MySQL administrator' '4. Cancel'
   read -rp 'Authentication method: ' method || return 1
   case "$method" in
-   1) mysql_cmd=(sudo mysql --batch --skip-column-names);;
-   2) mysql_cmd=(mysql --user=root --password --batch --skip-column-names);;
+   1) mysql_cmd=(sudo mysql --no-defaults --batch --skip-column-names);;
+   2) mysql_cmd=(mysql --no-defaults --user=root --password --batch --skip-column-names);;
    3) read -rp 'Administrator username: ' admin || return 1
       admin=$(trim_input "$admin")
       [[ $admin =~ ^[a-zA-Z0-9_.-]+$ ]] || continue
-      mysql_cmd=(mysql "--user=$admin" --password --batch --skip-column-names);;
+      mysql_cmd=(mysql --no-defaults "--user=$admin" --password --batch --skip-column-names);;
    4) return 1;;
    *) continue;;
   esac
