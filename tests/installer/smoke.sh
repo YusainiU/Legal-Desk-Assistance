@@ -7,6 +7,10 @@ if bash install.sh --unknown-option; then echo 'Unknown option accepted' >&2; ex
 if bash install.sh --mode invalid; then echo 'Invalid mode accepted' >&2; exit 1; fi
 if bash update.sh; then echo 'Missing updater arguments accepted' >&2; exit 1; fi
 if bash update.sh main relative-backup; then echo 'Relative backup accepted' >&2; exit 1; fi
+if output=$(DB_HOST=production.example.test bash update.sh main /tmp/unused-backup 2>&1); then
+ echo 'Inherited database configuration accepted' >&2; exit 1
+fi
+grep -Fq 'Inherited configuration variable DB_HOST' <<< "$output"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 (
