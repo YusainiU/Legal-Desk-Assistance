@@ -62,3 +62,33 @@ fi
 grep -Fq 'Recovery failed during checkout' <<< "$output"
 [[ -d $dest ]]
 echo 'Recovery safeguard checks passed'
+
+# Exercise the real environment generator without a database.
+(
+ mkdir "$tmp/env-test"
+ cd "$tmp/env-test"
+ cp "$b/environment" source.env
+ printf 'DB_HOST=production.example.test\nDB_PASSWORD=production-secret\nMAIL_PASSWORD=mail-secret\nOPENAI_API_KEY=ai-secret\nDB_URL=mysql://production\n' >> source.env
+ export RECOVERY_PASSWORD=test-recovery-password
+ helper="$root/installer/recovery-environment.sh"
+ bash "$helper" source.env test_db 3308
+ diff <(grep '^APP_KEY=' source.env) <(grep '^APP_KEY=' .env)
+ for setting in APP_ENV=local APP_DEBUG=false DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=3308 DB_DATABASE=test_db DB_USERNAME=legal_desk_recovery DB_PASSWORD=test-recovery-password MAIL_MAILER=log QUEUE_CONNECTION=sync AI_CASE_ASSISTANT_ENABLED=false DOCUMENT_SCAN_ENABLED=false; do
+  grep -Fxq "$setting" .env
+ done
+ if grep -Eq 'production|mail-secret|ai-secret|^DB_URL=|^OPENAI_API_KEY=|^MAIL_PASSWORD=' .env; then
+  echo 'Source credentials leaked into recovery environment' >&2; exit 1
+ fi
+ [[ $(stat -c %a .env) == 600 ]]
+ cp .env expected.env
+ if bash "$helper" source.env test_db 3308; then echo 'Existing environment overwritten' >&2; exit 1; fi
+ cmp .env expected.env
+ rm .env
+ printf 'APP_ENV=local\n' > invalid.env
+ if bash "$helper" invalid.env test_db 3308; then echo 'Missing APP_KEY accepted' >&2; exit 1; fi
+ [[ ! -e .env ]]
+ cat source.env source.env > duplicate.env
+ if bash "$helper" duplicate.env test_db 3308; then echo 'Duplicate APP_KEY accepted' >&2; exit 1; fi
+ [[ ! -e .env ]]
+)
+echo 'Recovery environment checks passed'
