@@ -18,6 +18,11 @@ settings={
 'SESSION_DRIVER':'file','CACHE_STORE':'file','QUEUE_CONNECTION':'sync',
 'MAIL_MAILER':'log','AI_CASE_ASSISTANT_ENABLED':'false','DOCUMENT_SCAN_ENABLED':'false',
 'FILESYSTEM_DISK':'local'}
-with open('.env','x') as f:
-    f.write(''.join(f'{k}={v}\n' for k,v in settings.items()))
+try:
+    with open('.env','x') as f:
+        f.write(''.join(f'{k}={v}\n' for k,v in settings.items()))
+except FileExistsError:
+    sys.exit('Recovery environment already exists; refusing to overwrite .env')
+except OSError as exc:
+    sys.exit(f'Unable to write recovery environment: {exc}')
 PY
