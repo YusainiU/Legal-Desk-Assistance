@@ -32,7 +32,7 @@ git merge-base --is-ancestor "$old" "$target" || die 'Target is not a forward up
 git cat-file -e "$target:composer.lock"
 git cat-file -e "$target:package-lock.json"
 printf 'Current: %s\nTarget: %s\nBackup directory: %s\n' "$old" "$target" "$backup_root"
-read -rp 'Confirm reviewed target, tested restore plan, and paused scheduler/queue workers on all hosts [yes/no]: ' answer
+read -rp 'Confirm reviewed target, tested restore plan, and paused ALL database and document writers (including web traffic, workers, scheduler and external integrations) on all hosts [yes/no]: ' answer
 [[ $answer == yes ]] || die 'Cancelled'
 # Missing storage is ambiguous: never silently assume that documents are absent.
 if [[ ! -d storage/app ]]; then
@@ -44,6 +44,14 @@ fi
 [[ -r storage/app && -x storage/app && -r .env ]] || die 'Backup source not readable'
 mkdir -p -- "$backup_root"
 [[ -w $backup_root ]] || die 'Backup directory not writable'
+# Conservative storage-only estimate; SQL and dependency growth need additional headroom.
+storage_kb=$(du -sk storage/app | cut -f1)
+available_kb=$(df -Pk "$backup_root" | awk 'END {print $4}')
+app_available_kb=$(df -Pk "$root" | awk 'END {print $4}')
+[[ $storage_kb =~ ^[0-9]+$ && $available_kb =~ ^[0-9]+$ && $app_available_kb =~ ^[0-9]+$ ]] || die 'Cannot estimate disk space'
+((available_kb >= storage_kb + 1048576 && app_available_kb >= 1048576)) || die 'Insufficient disk space: require storage size plus 1 GiB backup headroom and 1 GiB application headroom'
+[[ -z $(find storage/app -type l -print -quit) ]] || die 'Symlinked storage is unsupported'
+[[ ! -L storage && ! -L storage/app ]] || die 'Symlinked storage root is unsupported'
 backup=$(mktemp -d "$backup_root/legal-desk-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
 printf '%s\n' "$old" > "$backup/previous-commit"
 printf '%s\n' "$target" > "$backup/target-commit"
@@ -78,6 +86,9 @@ require 'vendor/autoload.php';
 $app=require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $c=config('database.connections.'.config('database.default'));
+if(config('filesystems.default')!=='local'||config('filesystems.disks.local.root')!==storage_path('app/private')||config('filesystems.disks.public.root')!==storage_path('app/public')){
+ fwrite(STDERR,"Unsupported storage configuration; manual backup required.\n");exit(1);
+}
 if(($c['driver']??null)!=='mysql'||!empty($c['url'])||!empty($c['unix_socket'])||!empty($c['read'])||!empty($c['write']))exit(1);
 foreach(['host','port','database','username','password'] as $k){
  if(!isset($c[$k])||!is_scalar($c[$k])||preg_match('/[\x00-\x1f]/',(string)$c[$k]))exit(1);
@@ -117,6 +128,8 @@ echo 'Verifying backup checksums...'
 printf '%s\n' COMPLETE > "$backup/STATUS"
 echo "Backups created: $backup"
 phase=checkout
+# Application artifacts need normal deployment permissions, not backup-only modes.
+umask 022
 git checkout --detach "$target"
 phase=dependencies
 composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
