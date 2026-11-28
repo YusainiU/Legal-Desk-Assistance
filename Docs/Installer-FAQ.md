@@ -77,3 +77,7 @@ Check the Installer validation workflow in GitHub Actions for the exact revision
 ### Development acceptance record
 
 Reported successful: WSL fresh installation with root-password database provisioning, forward update without migration changes, backup verification and corruption rejection, manual and automated isolated restoration, and restoration of three fictional PDFs. Earlier Docker permission and occupied-port failures motivated preflight hardening. Keep the release checklist open until latest CI, real preflight retest, post-restore record/file comparisons and download authorisation, migration-changing upgrade and production deployment tests are confirmed. Do not interpret these development results as production certification.
+
+## Why does the updater reject inherited settings or localhost?
+
+Use a clean deployment shell and explicit TCP database host (127.0.0.1 for local MySQL). MySQL localhost can select a Unix socket rather than TCP; review and test the connection before changing configuration. The updater compares effective database settings with .env and uses a dedicated defaults file for mysqldump. MySQL login-path files can still be read by some client versions; use a dedicated deployment account without conflicting login paths. Service configuration edits require acl tools and preserve the existing environment group, mode and access ACL before replacement. Do not edit configuration concurrently with deployment or service setup.
