@@ -11,7 +11,8 @@ for cmd in git docker composer npm php node; do
  printf '#!/bin/bash\necho unexpected-command >&2\nexit 99\n' > "$tmp/bin/$cmd"
  chmod +x "$tmp/bin/$cmd"
 done
-export REAL_PYTHON=$(command -v python3)
+REAL_PYTHON=$(command -v python3)
+export REAL_PYTHON
 cat > "$tmp/bin/docker" <<'MOCK'
 #!/bin/bash
 case "$1" in
@@ -80,129 +81,9 @@ reject 'local Unix-socket Docker daemon' env MOCK_ENDPOINT=tcp://remote:2375 bas
 for port in abc 0 1023 65536; do
  reject 'Invalid port' bash restore.sh "$b" "$dest" <<< "$port"
 done
-reject 'Port 3308 is already occupied' env MOCK_OCCUPIED_PORT=3308 bash restore.sh "$b" "$dest" <<< 
-reject 'Cancelled' bash restore.sh "$b" "$dest" <<< $'3308\nno'
-reject 'Cancelled' bash restore.sh "$b" "$dest" <<< $'\n'
-# A simulated clone failure must leave the new directory for inspection.
-if output=$(bash "$root/restore.sh" "$b" "$dest" <<< $'3308\nyes' 2>&1); then
- echo 'Mock clone unexpectedly succeeded' >&2; exit 1
-fi
-grep -Fq 'Recovery failed during checkout' <<< "$output"
-[[ -d $dest ]]
-echo 'Recovery safeguard checks passed'
-
-# Exercise the real environment generator without a database.
-(
- mkdir "$tmp/env-test"
- cd "$tmp/env-test"
- cp "$b/environment" source.env
- printf 'DB_HOST=production.example.test\nDB_PASSWORD=production-secret\nMAIL_PASSWORD=mail-secret\nOPENAI_API_KEY=ai-secret\nDB_URL=mysql://production\n' >> source.env
- export RECOVERY_PASSWORD=test-recovery-password
- helper="$root/installer/recovery-environment.sh"
- bash "$helper" source.env test_db 3308
- diff <(grep '^APP_KEY=' source.env) <(grep '^APP_KEY=' .env)
- for setting in APP_ENV=local APP_DEBUG=false DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=3308 DB_DATABASE=test_db DB_USERNAME=legal_desk_recovery DB_PASSWORD=test-recovery-password MAIL_MAILER=log QUEUE_CONNECTION=sync AI_CASE_ASSISTANT_ENABLED=false DOCUMENT_SCAN_ENABLED=false; do
-  grep -Fxq "$setting" .env
- done
- if grep -Eq 'production|mail-secret|ai-secret|^DB_URL=|^OPENAI_API_KEY=|^MAIL_PASSWORD=' .env; then
-  echo 'Source credentials leaked into recovery environment' >&2; exit 1
- fi
- [[ $(stat -c %a .env) == 600 ]]
- cp .env expected.env
- if bash "$helper" source.env test_db 3308; then echo 'Existing environment overwritten' >&2; exit 1; fi
- cmp .env expected.env
- rm .env
- printf 'APP_ENV=local\n' > invalid.env
- if bash "$helper" invalid.env test_db 3308; then echo 'Missing APP_KEY accepted' >&2; exit 1; fi
- [[ ! -e .env ]]
- cat source.env source.env > duplicate.env
- if bash "$helper" duplicate.env test_db 3308; then echo 'Duplicate APP_KEY accepted' >&2; exit 1; fi
- [[ ! -e .env ]]
-)
-echo 'Recovery environment checks passed'
-3308\n3309\nno'
-reject 'Port: 3309' env MOCK_OCCUPIED_PORT=3308 bash restore.sh "$b" "$dest" <<< 
-reject 'Cancelled' bash restore.sh "$b" "$dest" <<< $'3308\nno'
-reject 'Cancelled' bash restore.sh "$b" "$dest" <<< $'\n'
-# A simulated clone failure must leave the new directory for inspection.
-if output=$(bash "$root/restore.sh" "$b" "$dest" <<< $'3308\nyes' 2>&1); then
- echo 'Mock clone unexpectedly succeeded' >&2; exit 1
-fi
-grep -Fq 'Recovery failed during checkout' <<< "$output"
-[[ -d $dest ]]
-echo 'Recovery safeguard checks passed'
-
-# Exercise the real environment generator without a database.
-(
- mkdir "$tmp/env-test"
- cd "$tmp/env-test"
- cp "$b/environment" source.env
- printf 'DB_HOST=production.example.test\nDB_PASSWORD=production-secret\nMAIL_PASSWORD=mail-secret\nOPENAI_API_KEY=ai-secret\nDB_URL=mysql://production\n' >> source.env
- export RECOVERY_PASSWORD=test-recovery-password
- helper="$root/installer/recovery-environment.sh"
- bash "$helper" source.env test_db 3308
- diff <(grep '^APP_KEY=' source.env) <(grep '^APP_KEY=' .env)
- for setting in APP_ENV=local APP_DEBUG=false DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=3308 DB_DATABASE=test_db DB_USERNAME=legal_desk_recovery DB_PASSWORD=test-recovery-password MAIL_MAILER=log QUEUE_CONNECTION=sync AI_CASE_ASSISTANT_ENABLED=false DOCUMENT_SCAN_ENABLED=false; do
-  grep -Fxq "$setting" .env
- done
- if grep -Eq 'production|mail-secret|ai-secret|^DB_URL=|^OPENAI_API_KEY=|^MAIL_PASSWORD=' .env; then
-  echo 'Source credentials leaked into recovery environment' >&2; exit 1
- fi
- [[ $(stat -c %a .env) == 600 ]]
- cp .env expected.env
- if bash "$helper" source.env test_db 3308; then echo 'Existing environment overwritten' >&2; exit 1; fi
- cmp .env expected.env
- rm .env
- printf 'APP_ENV=local\n' > invalid.env
- if bash "$helper" invalid.env test_db 3308; then echo 'Missing APP_KEY accepted' >&2; exit 1; fi
- [[ ! -e .env ]]
- cat source.env source.env > duplicate.env
- if bash "$helper" duplicate.env test_db 3308; then echo 'Duplicate APP_KEY accepted' >&2; exit 1; fi
- [[ ! -e .env ]]
-)
-echo 'Recovery environment checks passed'
-\nno'
-reject 'Port: 3310' bash restore.sh "$b" "$dest" <<< 
-reject 'Cancelled' bash restore.sh "$b" "$dest" <<< $'3308\nno'
-reject 'Cancelled' bash restore.sh "$b" "$dest" <<< $'\n'
-# A simulated clone failure must leave the new directory for inspection.
-if output=$(bash "$root/restore.sh" "$b" "$dest" <<< $'3308\nyes' 2>&1); then
- echo 'Mock clone unexpectedly succeeded' >&2; exit 1
-fi
-grep -Fq 'Recovery failed during checkout' <<< "$output"
-[[ -d $dest ]]
-echo 'Recovery safeguard checks passed'
-
-# Exercise the real environment generator without a database.
-(
- mkdir "$tmp/env-test"
- cd "$tmp/env-test"
- cp "$b/environment" source.env
- printf 'DB_HOST=production.example.test\nDB_PASSWORD=production-secret\nMAIL_PASSWORD=mail-secret\nOPENAI_API_KEY=ai-secret\nDB_URL=mysql://production\n' >> source.env
- export RECOVERY_PASSWORD=test-recovery-password
- helper="$root/installer/recovery-environment.sh"
- bash "$helper" source.env test_db 3308
- diff <(grep '^APP_KEY=' source.env) <(grep '^APP_KEY=' .env)
- for setting in APP_ENV=local APP_DEBUG=false DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=3308 DB_DATABASE=test_db DB_USERNAME=legal_desk_recovery DB_PASSWORD=test-recovery-password MAIL_MAILER=log QUEUE_CONNECTION=sync AI_CASE_ASSISTANT_ENABLED=false DOCUMENT_SCAN_ENABLED=false; do
-  grep -Fxq "$setting" .env
- done
- if grep -Eq 'production|mail-secret|ai-secret|^DB_URL=|^OPENAI_API_KEY=|^MAIL_PASSWORD=' .env; then
-  echo 'Source credentials leaked into recovery environment' >&2; exit 1
- fi
- [[ $(stat -c %a .env) == 600 ]]
- cp .env expected.env
- if bash "$helper" source.env test_db 3308; then echo 'Existing environment overwritten' >&2; exit 1; fi
- cmp .env expected.env
- rm .env
- printf 'APP_ENV=local\n' > invalid.env
- if bash "$helper" invalid.env test_db 3308; then echo 'Missing APP_KEY accepted' >&2; exit 1; fi
- [[ ! -e .env ]]
- cat source.env source.env > duplicate.env
- if bash "$helper" duplicate.env test_db 3308; then echo 'Duplicate APP_KEY accepted' >&2; exit 1; fi
- [[ ! -e .env ]]
-)
-echo 'Recovery environment checks passed'
-abc\n3310\nno'
+reject 'Port 3308 is already occupied' env MOCK_OCCUPIED_PORT=3308 bash restore.sh "$b" "$dest" <<< $'3308\n3309\nno'
+reject 'Port: 3309' env MOCK_OCCUPIED_PORT=3308 bash restore.sh "$b" "$dest" <<< $'\nno'
+reject 'Port: 3310' bash restore.sh "$b" "$dest" <<< $'abc\n3310\nno'
 reject 'Cancelled' bash restore.sh "$b" "$dest" <<< $'3308\nno'
 reject 'Cancelled' bash restore.sh "$b" "$dest" <<< $'\n'
 # A simulated clone failure must leave the new directory for inspection.
