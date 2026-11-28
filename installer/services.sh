@@ -36,7 +36,11 @@ foreach($keys as $key){
  $pattern='/^'.preg_quote($key,'/').'=.*$/m';
  $text=preg_match($pattern,$text)?preg_replace_callback($pattern,fn()=>$line,$text):$text."\n".$line."\n";
 }
-if(file_put_contents('.env',$text,LOCK_EX)===false)exit(1);
+$tmp=tempnam(getcwd(),'.env-update-');
+if($tmp===false)exit(1);
+try {
+ if(!chmod($tmp,0600)||file_put_contents($tmp,$text)!==strlen($text)||!rename($tmp,'.env'))exit(1);
+} finally { if(is_file($tmp))unlink($tmp); }
 PHP
 unset MAIL_PASSWORD OPENAI_API_KEY
 php artisan config:clear
