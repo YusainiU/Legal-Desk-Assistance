@@ -50,3 +50,15 @@ Do not run key:generate or migrate during the initial restoration verification. 
 ## Acceptance
 
 Record the backup revision, verification output, isolated database import result, restored record counts, file checksum comparisons, login and document checks, elapsed time and any failures. Destroy the disposable VM and securely handle its backup copies after approval.
+
+## Automated isolated recovery
+
+From a reviewed installer branch checkout, run as a non-root user:
+
+```bash
+bash restore.sh "$BACKUP" "$HOME/legal-desk-recovery/new-app"
+```
+
+The destination must not exist. The script verifies the backup and archive, checks Docker daemon access and requires a local Unix-socket Docker endpoint. It suggests the first locally bindable loopback port in 3308–3399, allows invalid or occupied selections to be retried, and checks again before cloning. A port check is not a reservation; another process or Docker allocation may still cause container creation to fail. Inspect the reported container and directory before retrying; nothing is automatically deleted.
+
+Use only trusted disposable data on an isolated host. Review effective application settings and network isolation before launching. Compare record counts, APP_KEY (without printing it), permanent document checksums and download authorisation. Run `bash tests/installer/recovery.sh` for mocked preflight regression tests; these do not replace a real recovery drill.
