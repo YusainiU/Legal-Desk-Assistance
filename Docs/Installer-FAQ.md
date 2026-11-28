@@ -14,7 +14,7 @@ The current writer rejects quotes, dollar signs, backslashes and control charact
 
 ## Why is the application still offline after an upgrade?
 
-A failed update deliberately retains maintenance mode. Consult Installation-Guide.md, validate backups and investigate migrations before restoring service. Never run migrate:fresh on client data.
+After checkout begins, a failed update deliberately retains maintenance mode where possible; earlier backup failures attempt to restore service. Consult Installation-Guide.md, validate backups and investigate migrations before restoring service. Never run migrate:fresh on client data.
 
 ## Why are my new files not writable after an update?
 
@@ -52,3 +52,28 @@ Fresh installations create local storage directories. If storage/app is absent d
 Run `groups`, `getent group docker` and `docker ps`. If authorised by the host administrator, add your account to the Docker group and start a fresh login session (or use `newgrp docker`). Docker group access is effectively root-level access. Never run restore.sh with sudo or make the Docker socket world-writable. If the daemon is unavailable, check its service and local Docker context.
 
 The recovery utility checks connectivity and loopback port availability before cloning. If 3308 is occupied, it suggests another locally bindable port and permits retrying your selection. Check `docker ps --format 'table {{.Names}}\t{{.Ports}}'` and `ss -ltn` if needed. Port availability can change after preflight. If container creation fails, inspect the named container and partial directory; remove only confirmed disposable failed resources or use a new destination. Existing successful recoveries are not automatically deleted.
+
+## Why does recovery reject my backup or destination?
+
+Use a trusted backup with COMPLETE status and a matching SHA256SUMS manifest. The verifier rejects older unmarked, incomplete or corrupted backups. Do not edit the manifest to hide corruption. Use a new destination; the recovery utility does not overwrite an existing application or automatically delete partial resources. See [Disaster Recovery](Disaster-Recovery.md).
+
+## Why does the recovered application use a different database password and URL?
+
+Recovery generates new credentials for an isolated MySQL container and preserves the original APP_KEY. It intentionally omits live service credentials and disables AI and scanning for the drill. Review stored settings and block outbound application traffic before launch. Do not generate a new APP_KEY, run migrations, or start the scheduler during initial verification. Set APP_URL to an available local browser port.
+
+## How do I validate changes before release?
+
+```bash
+for script in install.sh update.sh restore.sh installer/*.sh tests/installer/*.sh; do
+    bash -n "$script" || exit 1
+done
+shellcheck -S warning -s bash -x install.sh update.sh restore.sh installer/*.sh tests/installer/*.sh
+bash tests/installer/smoke.sh
+bash tests/installer/recovery.sh
+```
+
+Check the Installer validation workflow in GitHub Actions for the exact revision. Mocked tests are not live database or production tests. The workflow does not itself configure required merge checks.
+
+### Development acceptance record
+
+Reported successful: WSL fresh installation with root-password database provisioning, forward update without migration changes, backup verification and corruption rejection, manual and automated isolated restoration, and restoration of three fictional PDFs. Earlier Docker permission and occupied-port failures motivated preflight hardening. Keep the release checklist open until latest CI, real preflight retest, post-restore record/file comparisons and download authorisation, migration-changing upgrade and production deployment tests are confirmed. Do not interpret these development results as production certification.
