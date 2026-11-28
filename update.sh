@@ -89,6 +89,7 @@ foreach(['host'=>'DB_HOST','port'=>'DB_PORT','database'=>'DB_DATABASE','username
   fwrite(STDERR,"Effective database configuration differs from .env: $name\n");exit(1);
  }
 }
+if(($c['host']??'')==='localhost'){fwrite(STDERR,"Use an explicit TCP database host (127.0.0.1 for local MySQL) before updating.\n");exit(1);}
 if(($env['DB_CONNECTION']??'')!=='mysql'||!empty($env['DB_URL'])||!empty($env['DB_SOCKET']))exit(1);
 echo "[client]\n";
 foreach(['host'=>'host','port'=>'port','username'=>'user','password'=>'password'] as $k=>$opt){
@@ -104,7 +105,7 @@ echo 'Backing up environment...'
 cp -p .env "$backup/environment"
 chmod 600 "$backup/environment"
 echo 'Backing up database...'
-mysqldump --defaults-extra-file="$backup/mysql.cnf" --single-transaction --quick --no-tablespaces --triggers --databases "$db" > "$backup/database.sql"
+mysqldump --defaults-file="$backup/mysql.cnf" --protocol=TCP --single-transaction --quick --no-tablespaces --triggers --databases "$db" > "$backup/database.sql"
 rm -f -- "$backup/mysql.cnf"
 test -s "$backup/database.sql"
 echo 'Backing up application storage...'
