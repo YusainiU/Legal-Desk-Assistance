@@ -24,6 +24,8 @@ if [[ $ai == yes ]]; then
  read -rsp 'OpenAI API key: ' OPENAI_API_KEY; echo
  export AI_SEARCH_LOCATION OPENAI_API_KEY AI_MANAGEMENT_PROVIDER=openai AI_CASE_ASSISTANT_ENABLED=true
 fi
+command -v getfacl >/dev/null && command -v setfacl >/dev/null || { echo 'Install acl tools before editing service configuration.' >&2; exit 1; }
+[[ ! -L .env && -O .env ]] || { echo 'Environment must be a regular file owned by the deployment user.' >&2; exit 1; }
 php <<'PHP'
 <?php
 $keys=['MAIL_HOST','MAIL_PORT','MAIL_SCHEME','MAIL_USERNAME','MAIL_PASSWORD','MAIL_FROM_ADDRESS','MAIL_MAILER','AI_SEARCH_LOCATION','OPENAI_API_KEY','AI_MANAGEMENT_PROVIDER','AI_CASE_ASSISTANT_ENABLED'];
@@ -39,7 +41,12 @@ foreach($keys as $key){
 $tmp=tempnam(getcwd(),'.env-update-');
 if($tmp===false)exit(1);
 try {
- if(!chmod($tmp,0600)||file_put_contents($tmp,$text)!==strlen($text)||!rename($tmp,'.env'))exit(1);
+ if(!chmod($tmp,0600)||file_put_contents($tmp,$text)!==strlen($text))exit(1);
+ $stat=stat('.env');
+ if(!$stat||!chgrp($tmp,$stat['gid'])||!chmod($tmp,$stat['mode']&0777))exit(1);
+ $command='getfacl -c -- .env | setfacl --set-file=- -- '.escapeshellarg($tmp);
+ exec('bash -o pipefail -c '.escapeshellarg($command),$output,$status);
+ if($status!==0||!rename($tmp,'.env'))exit(1);
 } finally { if(is_file($tmp))unlink($tmp); }
 PHP
 unset MAIL_PASSWORD OPENAI_API_KEY
