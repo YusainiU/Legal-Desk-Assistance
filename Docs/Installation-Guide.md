@@ -1,0 +1,110 @@
+# Installation and maintenance guide
+
+Start here if you are installing Legal Desk Assistance for the first time. The guided tools are experimental: local installation and backup/recovery have been tested, but production acceptance is outstanding. Use fictional data in staging first.
+
+## 1. Choose your task
+
+| Task | Tool |
+| --- | --- |
+| New installation | install.sh |
+| Existing installation update and pre-update backup | update.sh |
+| Verify a backup | installer/verify-backup.sh |
+| Encrypt or decrypt a backup | installer/encrypt-backup.sh / installer/decrypt-backup.sh |
+| Isolated recovery | restore.sh |
+
+See [Backup, encryption and recovery](Disaster-Recovery.md), [FAQ](Installer-FAQ.md) and [security audit status](Installer-Security-Audit.md).
+
+## 2. Prepare your computer
+
+Use Ubuntu Linux or WSL Ubuntu, as a normal deployment user, not root. Install Git, Bash, PHP 8.4.1 or newer, Composer 2, Node.js 22.12 or newer, npm, MySQL client and a reachable MySQL server. PHP extensions checked include pdo_mysql, mbstring, dom, curl, openssl, fileinfo, tokenizer and zip. Composer checks additional package requirements. For backups install mysqldump, tar, flock, realpath and sha256sum; for encryption install age and Python 3. On Ubuntu:
+
+```bash
+sudo apt update
+sudo apt install age python3 acl shellcheck
+```
+
+Install missing PHP/Node versions from trusted supported sources; do not bypass platform requirements. Production also needs Apache, PHP-FPM, TLS, ClamAV and a scheduler.
+
+## 3. Obtain the installer
+
+Download install.sh from a reviewed GitHub revision, inspect it before execution and keep it outside the new application directory. For current branch testing:
+
+```bash
+mkdir -p "$HOME/legal-desk-setup"
+cd "$HOME/legal-desk-setup"
+curl -fL https://raw.githubusercontent.com/YusainiU/Legal-Desk-Assistance/feature/guided-installer/install.sh -o install.sh
+less install.sh
+bash install.sh --check-only
+```
+
+After merge, use a reviewed main revision or release tag instead of the feature branch in both the download URL and --ref. The installer defaults to main; pin a reviewed commit for reproducible installation. A successful prerequisite check is not a production security check.
+
+## 4. Install locally (recommended first)
+
+```bash
+bash install.sh --ref feature/guided-installer --mode local
+```
+
+Respond to the prompts:
+
+| Prompt | Example / action |
+| --- | --- |
+| Installation directory | legal-desk-assistance (must not exist) |
+| Application URL | http://localhost:8000 |
+| Database option | 1 existing empty database; 2 create new local database; 3 cancel |
+| Database name | legal_desk_assistance |
+| Database user | legal_desk_user |
+| Database host | 127.0.0.1 |
+| Database port | 3306 |
+
+Option 1: ask your database administrator to create an empty database and a dedicated user with privileges scoped to that database. Enter its password at the hidden prompt. Retry incorrect credentials when offered. Use explicit TCP (127.0.0.1), not localhost, to remain compatible with the updater.
+
+Option 2: choose sudo socket authentication, root password or a custom local MySQL administrator. The administrator must have schema/user creation and grant privileges and access to mysql.user. Password authentication may prompt more than once. The installer generates the application password and saves it in the restricted .env. If names already exist, choose different names or cancel; existing objects are not overwritten. Standalone provisioning is also available via bash installer/database.sh from a reviewed checkout; it displays the generated password, so protect terminal output.
+
+The installer clones the revision, configures .env, installs dependencies, builds assets, migrates the empty database and prompts for Super Admin initialization. Follow the account prompts and retain credentials securely.
+
+## 5. Open and test the application
+
+```bash
+cd "$HOME/legal-desk-setup/legal-desk-assistance"
+php artisan serve --host=127.0.0.1 --port=8000
+```
+
+Open http://localhost:8000. Sign in with the initialized Super Admin account. Configure Firm Settings, create a test contact and case, upload a fictional document and verify download. Stop the server with Ctrl+C. See [User Tutorial](User-Tutorial.md).
+
+## 6. Production installation (administrator only)
+
+Use a reviewed revision, --mode production and an HTTPS URL. Choose a new directory under /var/www writable by the deployment account. Confirm migrations only for the dedicated empty database. The interactive installer offers optional SMTP/AI configuration and a deployment wizard; these can also be run later from the application root:
+
+```bash
+bash installer/services.sh
+bash installer/deployment.sh
+```
+
+The services helper requires ACL tools for safe configuration replacement. Keep AI disabled unless approved. The deployment wizard requires an existing dedicated PHP-FPM pool/service identity, Apache and TLS certificates; it offers ACL changes, ClamAV and scheduler setup and generates an Apache candidate. It does not activate Apache configuration or obtain certificates. Review the candidate, verify the pool/socket and public-only document root, run apache2ctl configtest and reload manually. Follow the [README production checklist](../README.md#production-deployment-ubuntu--apache--mysql). Verify HTTPS, login, private document authorization, scanner signatures, mail, scheduler, permissions and backups before opening access. Do not use artisan serve in production.
+
+## 7. Non-interactive installation (advanced)
+
+Use --non-interactive with INSTALL_DIR, APP_URL, DB_DATABASE, DB_USERNAME, DB_PASSWORD and optional DB_HOST/DB_PORT supplied securely in the environment. Production requires CONFIRM_MIGRATE=yes. Initialize Super Admin afterward using php artisan legal-desk:setup-super-admin. Avoid secrets in shell history; clear exported inputs afterward. The environment writer rejects quotes, dollar signs, backslashes and control characters in passwords; use a strong compatible generated secret or manual configuration. Use a clean shell without conflicting inherited application settings.
+
+## 8. Update an existing installation
+
+Do not run install.sh again. From the existing clean Git application root, review the target revision and test it in staging. The updater must already be present at a reviewed revision. It requires a forward target, installed Composer dependencies, simple MySQL TCP configuration matching .env and standard local storage roots. It rejects localhost, DB_URL, sockets, read/write splitting and symlinked storage. Custom/external storage requires separate arrangements.
+
+Before proceeding: test recovery, stop ALL database and document writers on every host (web traffic, active requests, workers, scheduler, integrations), check disk space and use a protected encrypted filesystem outside the application and web roots. Disk checks are estimates, not a guarantee. Do not use root.
+
+```bash
+git status
+git rev-parse HEAD
+umask 077
+mkdir -p "$HOME/legal-desk-backups"
+bash update.sh REVIEWED_REF "$HOME/legal-desk-backups"
+```
+
+Replace REVIEWED_REF with the reviewed commit/tag/branch. Confirm the displayed revisions and writer suspension only if true. The updater creates and verifies a plaintext backup before checkout, installs locked dependencies, builds assets, migrates, caches configuration and views, requests queue restart and exits maintenance mode. It does not regenerate APP_KEY or seed data. Verify web-service ACLs, HTTPS, authentication, documents, migrations and email before reopening traffic and restarting stopped workers/scheduler.
+
+Record the exact backup path printed by the updater. Follow [Backup, encryption and recovery](Disaster-Recovery.md) to verify and encrypt it. Encryption is a separate command, not an updater flag. There is no dedicated backup-only script; a same-revision update still runs deployment operations and is not a harmless backup-only command.
+
+## 9. If something fails
+
+The installer retains partial files and database objects. Do not rerun against a partially migrated database or delete existing data. The updater attempts to restore access on early backup failure; after checkout begins it leaves maintenance mode where possible. Keep writers stopped, inspect the reported phase and backup, and consult the recovery guide. Never blindly rerun, regenerate APP_KEY, run migrate:fresh or roll back code after database changes. See [FAQ](Installer-FAQ.md).

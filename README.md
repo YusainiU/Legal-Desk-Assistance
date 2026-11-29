@@ -6,6 +6,8 @@ See the [user tutorial](Docs/User-Tutorial.md) for a walkthrough from sign-in to
 
 ## Run locally
 
+For guided installation, see the [step-by-step Installation Guide](Docs/Installation-Guide.md). The commands below are the manual alternative.
+
 Install PHP 8.4.1 or newer (required by the current lockfile) with the Laravel extensions and `pdo_mysql`, Composer, Node.js 22.12 or newer, and a MySQL server. Create a MySQL database and user with access to that database. Configure the database settings in `.env` before running the migration.
 
 ```sh
@@ -73,7 +75,7 @@ APP_URL=https://legal.example.com
 APP_KEY=
 
 DB_CONNECTION=mysql
-DB_HOST=localhost
+DB_HOST=127.0.0.1
 DB_PORT=3306
 DB_DATABASE=legal_desk
 DB_USERNAME=legal_desk
@@ -90,7 +92,6 @@ AI_CASE_ASSISTANT_ENABLED=false
 AI_SEARCH_LOCATION=Malaysia
 AI_MANAGEMENT_PROVIDER=openai
 AI_MANAGEMENT_MODEL=gpt-4o-mini
-AI_CASE_ASSISTANT_ENABLED=true
 OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_API_KEY=
 
@@ -479,3 +480,35 @@ After running migrations, open Users → New user, enter a unique password, sele
 At expiry the active-user provider denies access even if scheduled cleanup is delayed. The scheduler runs `legal-desk:expire-demo-users` every minute to rotate the password to an undisclosed random value, revoke access, invalidate reset/remember credentials, remove passkeys and two-factor credentials, and delete database sessions when configured. Demo web sessions are checked against a password fingerprint. Existing case data is preserved. To renew, edit the account, select a future expiry, enter a new password and grant access. Do not reuse previous demo passwords. Re-enrol authentication factors if needed.
 
 Verify the scheduler with `php artisan schedule:list`; run `php artisan legal-desk:expire-demo-users` manually to process due accounts. Test login, expiry, renewal, Livewire, passkeys and session invalidation in staging before public use. Demo accounts are not isolated from other permitted case data: use a separate demonstration installation containing fictional data only.
+
+## Guided installer, updater and recovery toolkit (experimental)
+
+Start with the [step-by-step Installation Guide](Docs/Installation-Guide.md). It covers prerequisites, interactive database provisioning, local and production installation, initial login, optional deployment helpers and upgrades.
+
+| Task | Command (from a reviewed checkout unless noted) |
+| --- | --- |
+| Check prerequisites | bash install.sh --check-only |
+| Fresh installation | bash install.sh --ref REVIEWED_REF |
+| Update and pre-update backup | bash update.sh REVIEWED_REF /absolute/private/backup-directory |
+| Verify backup | bash installer/verify-backup.sh BACKUP_DIRECTORY |
+| Encrypt backup | bash installer/encrypt-backup.sh BACKUP_DIRECTORY AGE_RECIPIENT ABSOLUTE_OUTPUT_FILE |
+| Decrypt backup | bash installer/decrypt-backup.sh ENCRYPTED_FILE PRIVATE_KEY ABSOLUTE_NEW_DIRECTORY |
+| Isolated recovery | bash restore.sh BACKUP_DIRECTORY ABSOLUTE_NEW_APP_DIRECTORY |
+
+Replace placeholders with actual reviewed revisions and paths. The [Backup, Encryption and Disaster Recovery Guide](Docs/Disaster-Recovery.md) provides complete examples, key management and recovery verification. The [FAQ](Docs/Installer-FAQ.md) covers troubleshooting; the [installer security audit](Docs/Installer-Security-Audit.md) records remaining work.
+
+The updater requires explicit TCP MySQL configuration (127.0.0.1 for local MySQL), matching effective settings and standard local storage. Pause all writers before backup. It creates plaintext backups; encryption is a separate operation and requires age. Keep plaintext on protected encrypted storage, and private recovery keys off production. Restore accepts a verified directory, not ciphertext. There is no backup-only command or automatic rollback. Production permissions, consistency and acceptance checks remain outstanding.
+
+### Validation
+
+```bash
+for script in install.sh update.sh restore.sh installer/*.sh tests/installer/*.sh; do
+    bash -n "$script" || exit 1
+done
+shellcheck -S warning -s bash -x install.sh update.sh restore.sh installer/*.sh tests/installer/*.sh
+bash tests/installer/smoke.sh
+bash tests/installer/recovery.sh
+bash tests/installer/encryption.sh
+```
+
+Install age, Python 3 and ShellCheck first. All three local regression suites passed during development. Manual encryption/decryption and negative tests passed; prior isolated recovery and fictional PDF recovery were reported successful. Full recovery from a decrypted archive, latest CI and production acceptance are not yet confirmed. These tools are not a certification of production readiness.
