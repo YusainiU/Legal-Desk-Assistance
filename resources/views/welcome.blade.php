@@ -6,7 +6,7 @@
     $socialImage = is_file(public_path('images/welcome/social-preview.png')) ? $canonicalUrl.'images/welcome/social-preview.png' : null;
 @endphp
 <!doctype html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark scroll-smooth">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark motion-safe:scroll-smooth">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -38,19 +38,22 @@
         'license' => 'https://www.gnu.org/licenses/gpl-3.0.html',
         'isAccessibleForFree' => true,
     ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES) !!}</script>
+    <style>
+        :focus-visible { outline: 2px solid #fcd34d; outline-offset: 4px; }
+    </style>
     @vite(['resources/css/app.css'])
 </head>
 <body class="min-h-screen bg-[#091327] font-sans text-slate-100 antialiased">
     <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-white focus:p-4 focus:text-slate-950">Skip to content</a>
     <div class="overflow-hidden bg-[radial-gradient(ellipse_at_20%_0%,#213c68_0%,transparent_48%),radial-gradient(ellipse_at_90%_35%,#10354b_0%,transparent_42%)]">
-        <header class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-6 sm:px-8">
-            <a href="{{ route('welcome') }}" class="flex items-center gap-3 font-semibold tracking-tight">
+        <header class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-8">
+            <a href="{{ route('welcome') }}" class="flex min-w-0 items-center gap-3 font-semibold tracking-tight">
                 <span aria-hidden="true" class="grid size-11 shrink-0 place-items-center rounded-xl border border-amber-400/40 bg-amber-400/10 text-amber-300">
                     <svg viewBox="0 0 48 48" class="size-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 4 41 10v13c0 10-7 16-17 21C14 39 7 33 7 23V10L24 4Z"/><path d="M24 13v21m-8 0h16M12 18h24M16 18l-5 10h10l-5-10Zm16 0-5 10h10l-5-10Z"/></svg>
                 </span>
-                <span class="text-lg sm:text-xl">Legal Desk <span class="text-amber-300">Assistance</span></span>
+                <span class="min-w-0 text-lg sm:text-xl">Legal Desk <span class="text-amber-300">Assistance</span></span>
             </a>
-            <nav aria-label="Main navigation" class="flex items-center gap-3 sm:gap-6">
+            <nav aria-label="Main navigation" class="flex flex-wrap items-center gap-3 sm:gap-6">
                 <a href="#features" class="hidden text-sm text-slate-300 hover:text-white sm:inline">Features</a>
                 <a href="#workflow" class="hidden text-sm text-slate-300 hover:text-white sm:inline">Workflow</a>
                 <a href="#research" class="hidden text-sm text-slate-300 hover:text-white lg:inline">AI Research</a>
@@ -60,12 +63,12 @@
                 @else
                     <a href="{{ route('login') }}" class="rounded-lg bg-amber-300 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-amber-200">Sign in</a>
                 @endauth
-            <a href="#installation" class="hidden text-sm text-slate-300 hover:text-white xl:inline">Installation</a>
+                <a href="#installation" class="hidden text-sm text-slate-300 hover:text-white lg:inline">Installation</a>
             </nav>
         </header>
         <nav aria-label="Section navigation" class="mx-auto flex max-w-7xl flex-wrap gap-x-5 gap-y-3 px-5 pb-4 text-sm text-slate-300 sm:px-8 lg:hidden"><a href="#features">Features</a><a href="#workflow">Workflow</a><a href="#research">Research</a><a href="#security">Security</a><a href="#installation">Installation</a></nav>
 
-        <main id="main-content">
+        <main id="main-content" tabindex="-1">
             <section class="mx-auto grid max-w-7xl items-center gap-12 px-5 pb-20 pt-14 sm:px-8 lg:grid-cols-2 lg:py-24">
                 <div class="space-y-7">
                     <p class="inline-flex rounded-full border border-amber-300/30 bg-amber-300/10 px-4 py-2 text-xs font-semibold uppercase tracking-[.16em] text-amber-200">Open source · Self-hosted · Legal technology</p>
@@ -98,7 +101,7 @@
                     </div>
                     <div class="mt-5 rounded-xl border border-teal-400/30 bg-teal-400/5 p-4">
                         <div class="flex items-center justify-between gap-3"><span class="font-semibold">Case progress</span><span class="text-xs text-teal-200">Structured workflow</span></div>
-                        <div class="mt-4 grid grid-cols-9 gap-1.5" aria-label="Nine-stage workflow illustration">@for ($i = 1; $i <= 9; $i++)<span class="h-2 rounded-full {{ $i <= 4 ? 'bg-teal-400' : 'bg-slate-600' }}"></span>@endfor</div>
+                        <div class="mt-4 grid grid-cols-9 gap-1.5" role="img" aria-label="Illustration of nine workflow stages, with four highlighted">@for ($i = 1; $i <= 9; $i++)<span class="h-2 rounded-full {{ $i <= 4 ? 'bg-teal-400' : 'bg-slate-600' }}"></span>@endfor</div>
                         <p class="mt-3 text-xs text-slate-400">Illustrative interface overview — not live case data.</p>
                     </div>
                 </div>
