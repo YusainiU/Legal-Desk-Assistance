@@ -1,3 +1,10 @@
+@php
+    $demoUrl = config('welcome.demo_url');
+    $demoUrl = is_string($demoUrl) && filter_var($demoUrl, FILTER_VALIDATE_URL) && strtolower((string) parse_url($demoUrl, PHP_URL_SCHEME)) === 'https' && !parse_url($demoUrl, PHP_URL_USER) && !parse_url($demoUrl, PHP_URL_PASS) ? $demoUrl : null;
+    $indexable = config('welcome.indexable') === true;
+    $canonicalUrl = rtrim(config('app.url'), '/').'/';
+    $socialImage = is_file(public_path('images/welcome/social-preview.png')) ? $canonicalUrl.'images/welcome/social-preview.png' : null;
+@endphp
 <!doctype html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark scroll-smooth">
 <head>
@@ -7,10 +14,30 @@
     <meta property="og:type" content="website">
     <meta property="og:title" content="Legal Desk Assistance | Open-source legal practice management">
     <meta property="og:description" content="Your legal practice. Simplified. Manage cases and build your firm's legal knowledge on your own infrastructure.">
-    <meta property="og:url" content="{{ route('welcome') }}">
-    <meta name="twitter:card" content="summary">
-    <link rel="canonical" href="{{ route('welcome') }}">
+    <meta property="og:url" content="{{ $canonicalUrl }}">
+    <meta property="og:site_name" content="Legal Desk Assistance">
+    <meta name="robots" content="{{ $indexable ? 'index, follow' : 'noindex, nofollow' }}">
+    <meta name="twitter:title" content="Legal Desk Assistance | Open-source legal practice management">
+    <meta name="twitter:description" content="Manage cases, documents and legal knowledge on your own infrastructure.">
+    @if ($socialImage)
+        <meta property="og:image" content="{{ $socialImage }}">
+        <meta property="og:image:alt" content="Legal Desk Assistance — open-source legal practice management">
+        <meta name="twitter:image" content="{{ $socialImage }}">
+    @endif
+    <meta name="twitter:card" content="{{ $socialImage ? 'summary_large_image' : 'summary' }}">
+    <link rel="canonical" href="{{ $canonicalUrl }}">
     <title>Legal Desk Assistance | Open-Source Legal Practice Management</title>
+    <script type="application/ld+json">{!! json_encode([
+        '@context' => 'https://schema.org',
+        '@type' => 'SoftwareApplication',
+        'name' => 'Legal Desk Assistance',
+        'url' => $canonicalUrl,
+        'applicationCategory' => 'BusinessApplication',
+        'operatingSystem' => 'Linux',
+        'description' => 'Open-source, self-hosted legal practice management software.',
+        'license' => 'https://www.gnu.org/licenses/gpl-3.0.html',
+        'isAccessibleForFree' => true,
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES) !!}</script>
     @vite(['resources/css/app.css'])
 </head>
 <body class="min-h-screen bg-[#091327] font-sans text-slate-100 antialiased">
@@ -45,6 +72,9 @@
                     <h1 class="text-4xl font-extrabold leading-[1.12] tracking-tight sm:text-5xl xl:text-6xl">Your legal practice. Simplified. <span class="text-amber-300">Your data. Your control.</span></h1>
                     <p class="max-w-xl text-lg leading-8 text-slate-300">Organise every case. Track every stage. Build your firm's legal knowledge. Bring client records, tasks, documents, legal references and case progress into one structured workspace.</p>
                     <div class="flex flex-wrap gap-3">
+                        @if ($demoUrl)
+                            <a href="{{ $demoUrl }}" class="rounded-xl bg-amber-300 px-6 py-3 font-semibold text-slate-950 hover:bg-amber-200">Explore live demo</a>
+                        @endif
                         @auth
                             <a href="{{ route('dashboard') }}" class="rounded-xl bg-amber-300 px-6 py-3 font-semibold text-slate-950 hover:bg-amber-200">Go to dashboard</a>
                         @else
@@ -206,6 +236,17 @@
                     <p class="mt-8 rounded-xl border border-slate-600/60 p-5 text-sm leading-6 text-slate-300">Legal Desk Assistance is a self-hosted, single-firm application. Case records are shared among eligible staff; permissions do not provide individual confidential-case isolation. Audit records are not tamper-resistant or comprehensive. These controls do not constitute regulatory compliance certification.</p>
                 </div>
             </section>
+
+            @if ($demoUrl)
+                <section id="demo" class="mx-auto max-w-7xl px-5 py-16 sm:px-8">
+                    <div class="rounded-3xl border border-amber-300/30 bg-slate-800/60 px-6 py-12 text-center sm:px-12">
+                        <p class="text-sm font-bold uppercase tracking-widest text-amber-300">Product demonstration</p>
+                        <h2 class="mt-3 text-3xl font-bold sm:text-4xl">Experience Legal Desk Assistance.</h2>
+                        <p class="mx-auto mt-4 max-w-2xl leading-7 text-slate-300">Explore the demonstration before installing the application. Use fictitious information only; never enter real client records or confidential material.</p>
+                        <a href="{{ $demoUrl }}" class="mt-8 inline-block rounded-xl bg-amber-300 px-7 py-3.5 font-bold text-slate-950 hover:bg-amber-200">Launch live demonstration</a>
+                    </div>
+                </section>
+            @endif
 
             <section id="installation" class="mx-auto max-w-7xl px-5 py-20 sm:px-8">
                 <p class="text-sm font-bold uppercase tracking-widest text-amber-300">Getting started</p>
