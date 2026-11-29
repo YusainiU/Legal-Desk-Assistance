@@ -1,6 +1,68 @@
-# Phase 6 — Isolated disaster recovery drill
+# Backup, encryption and disaster recovery
 
-Never import an updater dump into a production MySQL server during a drill. The dump uses --databases and can contain CREATE DATABASE, USE and DROP TABLE statements. Selecting a different database on the mysql command line does not redirect those statements.
+## 1. Choose your recovery path
+
+The updater creates a plaintext backup before changing code. There is no standalone backup-only command. Use a separately managed backup process for routine backups. The encryption tools are standalone; update.sh does not automatically encrypt and restore.sh accepts a directory, not an encrypted file.
+
+Always use protected encrypted storage outside the application and public web roots. Stop all database and document writers for a consistent backup. Never use real client data for an unapproved recovery drill.
+
+## 2. Locate and verify a backup
+
+From the reviewed application checkout, set BACKUP to the exact absolute directory printed by update.sh (replace the example):
+
+```bash
+export BACKUP="$HOME/legal-desk-backups/REPLACE_WITH_BACKUP_DIRECTORY"
+bash installer/verify-backup.sh "$BACKUP"
+```
+
+Expect all five payload checksums to report OK and backup verification to pass. COMPLETE is not proof of a successful database restore or authenticity. Older unmarked backups require manual review.
+
+## 3. Encrypt a verified backup
+
+Install age on the backup and recovery hosts, and Python 3 on the recovery host. Generate the recovery key on a separate trusted recovery machine, not the production server:
+
+```bash
+umask 077
+mkdir -p "$HOME/legal-desk-keys"
+age-keygen -o "$HOME/legal-desk-keys/recovery.key"
+age-keygen -y "$HOME/legal-desk-keys/recovery.key"
+```
+
+Save the private key securely offline with a protected secondary copy. Losing it may make recovery impossible. Transfer only the public recipient (age1...) to the backup host. Never share the private key or commit it to Git.
+
+On the backup host, from the reviewed application checkout:
+
+```bash
+read -rp 'Public age recipient: ' AGE_RECIPIENT
+umask 077
+mkdir -p "$HOME/legal-desk-encrypted"
+export ENCRYPTED="$HOME/legal-desk-encrypted/$(basename "$BACKUP").tar.age"
+bash installer/encrypt-backup.sh "$BACKUP" "$AGE_RECIPIENT" "$ENCRYPTED"
+stat -c '%a %n' "$ENCRYPTED"
+sha256sum "$ENCRYPTED"
+```
+
+Expect mode 600. Record the checksum securely and transfer the encrypted file off-host. The original plaintext backup remains; the utility never deletes it. Verify actual decryption and restoration before approving plaintext retention or disposal. Encryption protects confidentiality and detects payload corruption, but does not establish sender identity. Use trusted backup provenance.
+
+## 4. Decrypt on an isolated recovery host
+
+Transfer the encrypted archive securely and obtain the private key through the approved recovery process. From a reviewed checkout, adjust the example encrypted filename to the actual transferred file:
+
+```bash
+umask 077
+mkdir -p "$HOME/legal-desk-recovery"
+export ENCRYPTED="$HOME/legal-desk-encrypted/REPLACE_WITH_ARCHIVE.tar.age"
+export BACKUP="$HOME/legal-desk-recovery/decrypted-backup"
+bash installer/decrypt-backup.sh "$ENCRYPTED" \
+    "$HOME/legal-desk-keys/recovery.key" "$BACKUP"
+bash installer/verify-backup.sh "$BACKUP"
+```
+
+The destination must not exist. Expect a verified directory with mode 700 and files mode 600. Wrong keys, corrupt ciphertext and unsafe archive members are rejected. Decryption creates temporary plaintext; use protected storage and inspect for leftovers after an abrupt interruption. Do not assume deletion securely erases SSD or snapshot data.
+
+## 5. Restore and validate
+
+Use the automated isolated recovery procedure below with BACKUP pointing to the verified plaintext directory (original or decrypted). Never import an updater dump into production during a drill: it contains database-selection and potentially destructive statements.
 
 ## Prerequisites
 
@@ -16,7 +78,7 @@ bash installer/verify-backup.sh "$BACKUP"
 
 Older backups without STATUS and SHA256SUMS are not accepted by this verifier. Create a new backup with the enhanced updater first. A checksum is not a signature or proof of restore success.
 
-## Restore
+## Manual recovery (advanced alternative)
 
 On the isolated VM only, clone the repository into a new directory, checkout the commit in previous-commit, and confirm the working tree is clean. Review the dump's database name and SQL before import. Confirm the MySQL server is the disposable instance and the database does not already exist. Import with a local administrator:
 
@@ -75,7 +137,7 @@ Use only trusted disposable data on an isolated host. Review effective applicati
 | previous-commit | Revision to restore |
 | target-commit | Intended update revision, not the recovery revision |
 
-Keep the backup encrypted at rest and off-host using a separately managed backup process; the updater does not encrypt it. Quiesce writers, workers and scheduled jobs before backup to minimise inconsistencies between SQL and files. Checksums do not authenticate a backup.
+Keep backups encrypted at rest and off-host. Use the standalone encryption procedure above; the updater does not encrypt automatically. Quiesce writers, workers and scheduled jobs before backup to minimise inconsistencies between SQL and files. Checksums do not authenticate a backup.
 
 Before a planned drill, record source counts and permanent document checksums while writes are stopped:
 
@@ -108,4 +170,4 @@ If recovery fails, inspect the reported phase, directory and container. Retain e
 
 ## Development drill results
 
-The operator reported successful manual and automated recovery on WSL with isolated MySQL containers, and successful restoration of three fictional PDF documents. Backup and archived-document checksums passed. Separate confirmation of post-restore checksum comparisons and download authorisation, the latest preflight regression suite and CI run, and production recovery acceptance is still outstanding.
+Reported successful: WSL installation, updater backup, manual and automated isolated recovery, recovery of three fictional PDFs, encryption/decryption byte-for-byte comparison, restrictive permissions, wrong-key/corruption rejection, destination protection and cleanup. All three local regression suites passed. Full restoration from the decrypted archive, post-restore comparisons and authorization checks, latest CI and production acceptance remain unconfirmed.
