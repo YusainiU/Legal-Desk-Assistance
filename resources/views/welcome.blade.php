@@ -28,8 +28,8 @@
     <link rel="canonical" href="{{ $canonicalUrl }}">
     <title>Legal Desk Assistance | Open-Source Legal Practice Management</title>
     <script type="application/ld+json">{!! json_encode([
-        '@context' => 'https://schema.org',
-        '@type' => 'SoftwareApplication',
+        (chr(64).'context') => 'https://schema.org',
+        (chr(64).'type') => 'SoftwareApplication',
         'name' => 'Legal Desk Assistance',
         'url' => $canonicalUrl,
         'applicationCategory' => 'BusinessApplication',
