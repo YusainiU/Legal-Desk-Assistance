@@ -20,11 +20,11 @@ After checkout begins, a failed update deliberately retains maintenance mode whe
 
 Review deployment and PHP-FPM ownership and ACLs, including new files and directories. Never use chmod 777. Confirm the service account can read configuration and write only required runtime directories.
 
-## Release checklist (not yet verified)
+## Release checklist (partially verified)
 
 - [ ] GitHub Actions syntax, ShellCheck and smoke tests pass.
 - [ ] Fresh Ubuntu 24.04 and 26.04 installations with supported PHP and Node.
-- [ ] WSL local installation and login.
+- [x] WSL local installation and login (reported development test).
 - [ ] Production dedicated hostname and existing HTTPS Alias deployments.
 - [ ] Existing directory/database rejection and invalid credentials.
 - [ ] SMTP, AI opt-in, ClamAV signatures and private document access.
@@ -70,6 +70,7 @@ done
 shellcheck -S warning -s bash -x install.sh update.sh restore.sh installer/*.sh tests/installer/*.sh
 bash tests/installer/smoke.sh
 bash tests/installer/recovery.sh
+bash tests/installer/encryption.sh
 ```
 
 Check the Installer validation workflow in GitHub Actions for the exact revision. Mocked tests are not live database or production tests. The workflow does not itself configure required merge checks.
@@ -81,3 +82,23 @@ Reported successful: WSL fresh installation with root-password database provisio
 ## Why does the updater reject inherited settings or localhost?
 
 Use a clean deployment shell and explicit TCP database host (127.0.0.1 for local MySQL). MySQL localhost can select a Unix socket rather than TCP; review and test the connection before changing configuration. The updater compares effective database settings with .env and uses a dedicated defaults file for mysqldump. MySQL login-path files can still be read by some client versions; use a dedicated deployment account without conflicting login paths. Service configuration edits require acl tools and preserve the existing environment group, mode and access ACL before replacement. Do not edit configuration concurrently with deployment or service setup.
+
+## How do I encrypt or restore an encrypted backup?
+
+Follow [Backup, encryption and disaster recovery](Disaster-Recovery.md). Install age, generate a private recovery key on a trusted separate host, and supply only its public recipient to encrypt-backup.sh. The original plaintext remains. Decrypt on protected storage into a new directory, verify it and pass that directory to restore.sh. There are no encryption flags on update.sh or restore.sh.
+
+## Why does age reject my key or archive?
+
+A wrong private key or corrupted payload is rejected. Check the recipient and securely recorded archive checksum; do not edit the archive or bypass verification. Existing output paths are intentionally rejected. Use a new destination. Temporary files are cleaned on ordinary failure, but abrupt termination can leave confidential plaintext.
+
+## Can I run a backup without upgrading?
+
+There is no dedicated backup-only script yet. A same-revision update still installs dependencies, rebuilds assets and runs migrations. Use a separately managed consistent backup process for routine backups.
+
+## Why does Git fetch stall over SSH?
+
+Retry separately; for this public repository HTTPS is an alternative. Check git remote -v and use git fetch origin && git checkout --detach origin/feature/guided-installer only in a clean test checkout. If changing the fetch URL, retain a separate SSH push URL if needed.
+
+## Latest validation status
+
+Local encryption, smoke and recovery regression suites passed. Manual encryption/decryption, byte-for-byte comparison, wrong-key rejection, corrupted ciphertext rejection, destination protection and cleanup passed. Latest GitHub Actions execution and full restore from decrypted backup remain unconfirmed. See [security audit status](Installer-Security-Audit.md).
