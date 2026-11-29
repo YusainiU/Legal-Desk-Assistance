@@ -6,6 +6,8 @@ See the [user tutorial](Docs/User-Tutorial.md) for a walkthrough from sign-in to
 
 ## Run locally
 
+For guided installation, see the [step-by-step Installation Guide](Docs/Installation-Guide.md). The commands below are the manual alternative.
+
 Install PHP 8.4.1 or newer (required by the current lockfile) with the Laravel extensions and `pdo_mysql`, Composer, Node.js 22.12 or newer, and a MySQL server. Create a MySQL database and user with access to that database. Configure the database settings in `.env` before running the migration.
 
 ```sh
@@ -73,7 +75,7 @@ APP_URL=https://legal.example.com
 APP_KEY=
 
 DB_CONNECTION=mysql
-DB_HOST=localhost
+DB_HOST=127.0.0.1
 DB_PORT=3306
 DB_DATABASE=legal_desk
 DB_USERNAME=legal_desk
@@ -479,34 +481,25 @@ At expiry the active-user provider denies access even if scheduled cleanup is de
 
 Verify the scheduler with `php artisan schedule:list`; run `php artisan legal-desk:expire-demo-users` manually to process due accounts. Test login, expiry, renewal, Livewire, passkeys and session invalidation in staging before public use. Demo accounts are not isolated from other permitted case data: use a separate demonstration installation containing fictional data only.
 
-## Guided installer and updater (experimental)
+## Guided installer, updater and recovery toolkit (experimental)
 
-See [installation guide](Docs/Installation-Guide.md) and [installer FAQ and release checklist](Docs/Installer-FAQ.md). Review scripts before execution. During branch testing use `bash install.sh --ref feature/guided-installer`; run `bash install.sh --check-only` first. Interactive production installation offers optional services and deployment helpers after application setup. Database provisioning is available interactively or as a separate pre-install step. Apache activation, certificates and PHP-FPM pool setup remain manual. For existing installations use `bash update.sh REVIEWED_REF /absolute/private/backup-directory` only after staging and restore tests. Run `bash tests/installer/smoke.sh` for non-destructive validation. CI and real Ubuntu/MySQL deployment and recovery results must be verified before release.
+Start with the [step-by-step Installation Guide](Docs/Installation-Guide.md). It covers prerequisites, interactive database provisioning, local and production installation, initial login, optional deployment helpers and upgrades.
 
-### Phase 4.1: database setup
+| Task | Command (from a reviewed checkout unless noted) |
+| --- | --- |
+| Check prerequisites | bash install.sh --check-only |
+| Fresh installation | bash install.sh --ref REVIEWED_REF |
+| Update and pre-update backup | bash update.sh REVIEWED_REF /absolute/private/backup-directory |
+| Verify backup | bash installer/verify-backup.sh BACKUP_DIRECTORY |
+| Encrypt backup | bash installer/encrypt-backup.sh BACKUP_DIRECTORY AGE_RECIPIENT ABSOLUTE_OUTPUT_FILE |
+| Decrypt backup | bash installer/decrypt-backup.sh ENCRYPTED_FILE PRIVATE_KEY ABSOLUTE_NEW_DIRECTORY |
+| Isolated recovery | bash restore.sh BACKUP_DIRECTORY ABSOLUTE_NEW_APP_DIRECTORY |
 
-Interactive install.sh now clones the selected release before presenting the database menu. Choose an existing empty database or provision a new local database. For provisioning choose sudo socket authentication, root password, or a custom local administrator with access to mysql.user and schema creation/grant privileges. The MySQL client prompts for the administrator password twice (validation and creation); it is not stored by the installer. The application password is generated automatically and stored in the restricted .env on successful configuration. Standalone bash installer/database.sh remains available and displays the generated application password. Existing database credentials can be retried; empty passwords are rejected. Non-interactive mode requires an existing database. Provisioning failures may leave partial objects and failed installations retain the cloned directory; inspect both before retrying, never delete existing data blindly. Automatic provisioning is local only. Test all authentication paths on disposable MySQL before release.
+Replace placeholders with actual reviewed revisions and paths. The [Backup, Encryption and Disaster Recovery Guide](Docs/Disaster-Recovery.md) provides complete examples, key management and recovery verification. The [FAQ](Docs/Installer-FAQ.md) covers troubleshooting; the [installer security audit](Docs/Installer-Security-Audit.md) records remaining work.
 
-Database provisioning reports existing database names and usernames separately. Choose to retry with alternative names without cloning again, or cancel. No existing objects are deleted or overwritten. Password-based administrators may be prompted again for each conflict check.
+The updater requires explicit TCP MySQL configuration (127.0.0.1 for local MySQL), matching effective settings and standard local storage. Pause all writers before backup. It creates plaintext backups; encryption is a separate operation and requires age. Keep plaintext on protected encrypted storage, and private recovery keys off production. Restore accepts a verified directory, not ciphertext. There is no backup-only command or automatic rollback. Production permissions, consistency and acceptance checks remain outstanding.
 
-### Updater backup integrity and recovery (Phase 5.1)
-
-Fresh installations create local storage directories. If storage/app is absent during an update, investigate the configured document storage and confirm it is genuinely empty before authorizing directory creation. The updater checks source readability and backup destination writability before maintenance mode. Backups contain STATUS (INCOMPLETE or COMPLETE) and SHA256SUMS; verify with (cd "$BACKUP" && sha256sum -c SHA256SUMS). COMPLETE means backup operations and checksum verification succeeded, not that a restore was tested. Do not restore an incomplete backup as a full set. On pre-checkout backup failure the updater attempts to exit maintenance mode; verify access before resuming workers. Once checkout begins, failures leave the application offline where possible: inspect the reported phase and backup, and follow the reviewed restore plan. No automatic rollback is performed. Keep backups private and off-host according to policy. Existing backups created by older scripts do not contain these markers. The updater must itself be upgraded or obtained from a reviewed revision before these safeguards apply.
-
-See [Disaster Recovery](Docs/Disaster-Recovery.md) for backup verification and isolated restoration testing.
-
-### Automated recovery drill
-
-On a disposable isolated Linux host with local Docker, Python 3 and the application build prerequisites, use a reviewed installer checkout:
-
-```bash
-bash installer/verify-backup.sh "$BACKUP"
-bash restore.sh "$BACKUP" "$HOME/legal-desk-recovery/new-app"
-```
-
-Set BACKUP to the absolute path of a trusted COMPLETE backup first. The destination must not exist. Recovery checks Docker access and suggests an available loopback MySQL port, restores the previous Git revision, imports SQL into a new MySQL 8.0 container, preserves APP_KEY, restores local storage and builds dependencies. It does not migrate, start workers or perform production cutover. Review effective configuration, stored integration settings and network isolation before launching. See the [Disaster Recovery Guide](Docs/Disaster-Recovery.md).
-
-### Installer validation
+### Validation
 
 ```bash
 for script in install.sh update.sh restore.sh installer/*.sh tests/installer/*.sh; do
@@ -515,6 +508,7 @@ done
 shellcheck -S warning -s bash -x install.sh update.sh restore.sh installer/*.sh tests/installer/*.sh
 bash tests/installer/smoke.sh
 bash tests/installer/recovery.sh
+bash tests/installer/encryption.sh
 ```
 
-The Installer validation GitHub Actions workflow runs these checks on relevant pushes and pull requests. Recovery tests mock external services; they do not prove a production restore. During development, WSL fresh installation, a forward update without new migrations, manual and automated isolated restoration, and recovery of three fictional PDF documents were reported successful. Latest CI results, post-restore checksum and authorisation comparisons, migration-changing upgrades and production deployment acceptance remain to be verified. The guided tools remain experimental.
+Install age, Python 3 and ShellCheck first. All three local regression suites passed during development. Manual encryption/decryption and negative tests passed; prior isolated recovery and fictional PDF recovery were reported successful. Full recovery from a decrypted archive, latest CI and production acceptance are not yet confirmed. These tools are not a certification of production readiness.
