@@ -29,7 +29,7 @@ Initial experimental guided installer, updater, backup verification, isolated re
 
 ## Validation record
 
-Operator reported successful WSL installation, updater backup, isolated manual and automated restoration, fictional PDF recovery, encryption/decryption equality and restrictive permissions, wrong-key/corruption rejection, destination protection and temporary cleanup. Local smoke, recovery and encryption regression suites passed. CI execution, ShellCheck for the latest revision, full restore from decrypted archive, migration-changing update, production ACL and deployment acceptance remain unconfirmed.
+Operator reported successful WSL installation, updater backup, isolated manual and automated restoration, fictional PDF recovery, encryption/decryption equality and restrictive permissions, wrong-key/corruption rejection, destination protection and temporary cleanup. Local smoke, recovery and encryption regression suites passed. The operator subsequently reported successful Bash syntax checks, ShellCheck at warning severity and git diff --check, plus Gitleaks scanning 286 commits across local refs with no leaks found (exit 0). Exact local/remote revision equality has not been confirmed. CI execution, full restore from decrypted archive, migration-changing update, production ACL and deployment acceptance remain unconfirmed.
 
 ## Release gates
 
