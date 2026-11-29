@@ -25,10 +25,16 @@ class PublicWelcomePageTest extends TestCase
     public function test_public_indexing_and_canonical_subpath(): void
     {
         config(['welcome.indexable' => true, 'app.url' => 'https://example.test/legal-desk-assistance']);
-        $this->get(route('welcome'))->assertOk()
+        $response = $this->get(route('welcome'))->assertOk()
             ->assertSee('content="index, follow"', false)
             ->assertSee('rel="canonical" href="https://example.test/legal-desk-assistance/"', false)
             ->assertSee('application/ld+json');
+
+        $this->assertSame(1, preg_match('~<script type="application/ld\\+json">(.*?)</script>~s', $response->getContent(), $matches));
+        $schema = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('https://schema.org', $schema['@context']);
+        $this->assertSame('SoftwareApplication', $schema['@type']);
+        $this->assertSame('https://example.test/legal-desk-assistance/', $schema['url']);
     }
 
     public function test_https_demo_link_is_displayed_when_configured(): void
