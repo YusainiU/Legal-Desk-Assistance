@@ -18,7 +18,9 @@
     <div class="overflow-hidden bg-[radial-gradient(ellipse_at_20%_0%,#213c68_0%,transparent_48%),radial-gradient(ellipse_at_90%_35%,#10354b_0%,transparent_42%)]">
         <header class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-6 sm:px-8">
             <a href="{{ route('welcome') }}" class="flex items-center gap-3 font-semibold tracking-tight">
-                <span aria-hidden="true" class="grid size-11 place-items-center rounded-xl border border-amber-400/40 bg-amber-400/10 text-2xl text-amber-300">⚖</span>
+                <span aria-hidden="true" class="grid size-11 shrink-0 place-items-center rounded-xl border border-amber-400/40 bg-amber-400/10 text-amber-300">
+                    <svg viewBox="0 0 48 48" class="size-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 4 41 10v13c0 10-7 16-17 21C14 39 7 33 7 23V10L24 4Z"/><path d="M24 13v21m-8 0h16M12 18h24M16 18l-5 10h10l-5-10Zm16 0-5 10h10l-5-10Z"/></svg>
+                </span>
                 <span class="text-lg sm:text-xl">Legal Desk <span class="text-amber-300">Assistance</span></span>
             </a>
             <nav aria-label="Main navigation" class="flex items-center gap-3 sm:gap-6">
@@ -89,6 +91,35 @@
                     @endforeach
                 </div>
             </section>
+
+            @php
+                $screenshots = [
+                    ['dashboard.webp', 'Dashboard', 'Review active cases, tasks and deadlines.'],
+                    ['case-register.webp', 'Case Register', 'Organise matters and track progress.'],
+                    ['case-workflow.webp', 'Case workflow', 'Follow the structured legal workflow.'],
+                    ['legal-research.webp', 'AI legal research', 'Explore potential legal authorities.'],
+                    ['knowledge-base.webp', 'Knowledge Base', 'Find reusable legal resources.'],
+                    ['activity-audit.webp', 'Activity audit', 'Review recorded case activity.'],
+                ];
+                $screenshots = array_filter($screenshots, fn ($shot) => is_file(public_path('images/welcome/'.$shot[0])));
+            @endphp
+            @if (count($screenshots))
+                <section id="screenshots" class="mx-auto max-w-7xl px-5 pb-20 sm:px-8">
+                    <p class="text-sm font-bold uppercase tracking-widest text-amber-300">Product tour</p>
+                    <h2 class="mt-3 text-3xl font-bold sm:text-4xl">See the workspace in action.</h2>
+                    <p class="mt-4 text-slate-300">Select a screenshot to view it at full size.</p>
+                    <div class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                        @foreach ($screenshots as [$filename, $heading, $description])
+                            <figure class="overflow-hidden rounded-2xl border border-slate-700 bg-slate-800/50">
+                                <a href="{{ asset('images/welcome/'.$filename) }}" class="block focus-visible:outline-2 focus-visible:outline-amber-300">
+                                    <img src="{{ asset('images/welcome/'.$filename) }}" alt="{{ $heading }} application screenshot" loading="lazy" decoding="async" class="aspect-video w-full object-contain bg-slate-950">
+                                </a>
+                                <figcaption class="p-5"><h3 class="font-semibold text-amber-200">{{ $heading }}</h3><p class="mt-2 text-sm text-slate-300">{{ $description }}</p></figcaption>
+                            </figure>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
 
             <section id="features" class="border-y border-white/10 bg-slate-950/35 py-20 scroll-mt-10">
                 <div class="mx-auto max-w-7xl px-5 sm:px-8">
@@ -196,6 +227,22 @@
                 <div class="mt-8 flex flex-wrap gap-4">
                     <a href="https://github.com/YusainiU/Legal-Desk-Assistance#readme" class="rounded-xl bg-amber-300 px-6 py-3 font-semibold text-slate-950 hover:bg-amber-200">Installation and documentation</a>
                     <a href="https://learn.microsoft.com/en-us/windows/wsl/install" class="rounded-xl border border-slate-500 px-6 py-3 font-semibold hover:text-amber-200">Install Ubuntu WSL</a>
+                </div>
+            </section>
+            <section id="community" class="border-t border-white/10 py-20">
+                <div class="mx-auto max-w-7xl px-5 sm:px-8">
+                    <p class="text-sm font-bold uppercase tracking-widest text-amber-300">Open-source community</p>
+                    <h2 class="mt-3 text-3xl font-bold sm:text-4xl">Built with modern web technologies.</h2>
+                    <p class="mt-4 max-w-3xl leading-7 text-slate-300">Explore the source code, report issues and help shape the future of Legal Desk Assistance.</p>
+                    <div class="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                        @foreach (['Laravel', 'Livewire', 'PHP', 'MySQL', 'Tailwind CSS', 'Alpine.js'] as $technology)
+                            <div class="rounded-xl border border-slate-700 bg-slate-800/50 p-4 text-center font-semibold text-slate-200">{{ $technology }}</div>
+                        @endforeach
+                    </div>
+                    <div class="mt-8 flex flex-wrap gap-4">
+                        <a href="https://github.com/YusainiU/Legal-Desk-Assistance" class="rounded-xl bg-amber-300 px-6 py-3 font-semibold text-slate-950 hover:bg-amber-200">Explore source code</a>
+                        <a href="https://github.com/YusainiU/Legal-Desk-Assistance/issues" class="rounded-xl border border-slate-500 px-6 py-3 font-semibold hover:text-amber-200">Report an issue or suggest a feature</a>
+                    </div>
                 </div>
             </section>
             <section id="faq" class="border-y border-white/10 bg-slate-950/35 py-20">
