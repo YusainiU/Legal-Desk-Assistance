@@ -1,69 +1,110 @@
-# Guided installation (experimental)
+# Installation and maintenance guide
 
-Use Ubuntu or WSL with Bash, PHP 8.4.1+, Composer 2, Node 22.12+, npm, Git, MySQL client and a reachable MySQL server. Install missing requirements manually. Create a dedicated empty database and scoped database user first. Run as an unprivileged deployment user.
+Start here if you are installing Legal Desk Assistance for the first time. The guided tools are experimental: local installation and backup/recovery have been tested, but production acceptance is outstanding. Use fictional data in staging first.
 
-During branch testing, download install.sh from feature/guided-installer and run:
+## 1. Choose your task
+
+| Task | Tool |
+| --- | --- |
+| New installation | install.sh |
+| Existing installation update and pre-update backup | update.sh |
+| Verify a backup | installer/verify-backup.sh |
+| Encrypt or decrypt a backup | installer/encrypt-backup.sh / installer/decrypt-backup.sh |
+| Isolated recovery | restore.sh |
+
+See [Backup, encryption and recovery](Disaster-Recovery.md), [FAQ](Installer-FAQ.md) and [security audit status](Installer-Security-Audit.md).
+
+## 2. Prepare your computer
+
+Use Ubuntu Linux or WSL Ubuntu, as a normal deployment user, not root. Install Git, Bash, PHP 8.4.1 or newer, Composer 2, Node.js 22.12 or newer, npm, MySQL client and a reachable MySQL server. PHP extensions checked include pdo_mysql, mbstring, dom, curl, openssl, fileinfo, tokenizer and zip. Composer checks additional package requirements. For backups install mysqldump, tar, flock, realpath and sha256sum; for encryption install age and Python 3. On Ubuntu:
 
 ```bash
-bash install.sh --check-only
-bash install.sh --ref feature/guided-installer
+sudo apt update
+sudo apt install age python3 acl shellcheck
 ```
 
-After merge, main is the default ref. Prefer a reviewed release tag or commit. The script clones the selected revision and loads its installer modules. Do not execute unreviewed revisions.
+Install missing PHP/Node versions from trusted supported sources; do not bypass platform requirements. Production also needs Apache, PHP-FPM, TLS, ClamAV and a scheduler.
 
-For production use --mode production and an HTTPS URL. The installer prepares application files but does not change system services or Apache. Follow the production deployment section of README.md for restricted ownership, PHP-FPM, public-only document root or Alias, HTTPS, ClamAV, SMTP, cron, backups and go-live checks. Do not expose the application before these steps. AI is disabled by default. Log mail is for testing only and can retain sensitive content.
+## 3. Obtain the installer
 
-Non-interactive mode accepts INSTALL_DIR, APP_URL, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME and DB_PASSWORD through the environment. Supply secrets securely, not in shell history. Production additionally requires CONFIRM_MIGRATE=yes. Administrator initialization is deferred to the interactive Artisan setup command. Passwords containing quotes, dollar signs, backslashes or control characters are currently rejected by the environment writer; use a strong compatible secret or manual installation.
+Download install.sh from a reviewed GitHub revision, inspect it before execution and keep it outside the new application directory. For current branch testing:
 
-The installer refuses existing directories and nonempty databases. On failure it retains files for diagnosis; do not rerun against a partially migrated database. Review errors and use a fresh empty database or complete setup manually. Never delete existing client data. This is not an upgrade tool. Follow the README upgrade and backup procedure for existing installations.
+```bash
+mkdir -p "$HOME/legal-desk-setup"
+cd "$HOME/legal-desk-setup"
+curl -fL https://raw.githubusercontent.com/YusainiU/Legal-Desk-Assistance/feature/guided-installer/install.sh -o install.sh
+less install.sh
+bash install.sh --check-only
+```
 
-Run php artisan serve for local testing. Verify authentication, assets, private document access and database operations before use.
+After merge, use a reviewed main revision or release tag instead of the feature branch in both the download URL and --ref. The installer defaults to main; pin a reviewed commit for reproducible installation. A successful prerequisite check is not a production security check.
 
-## Phase 2: optional production helpers
+## 4. Install locally (recommended first)
 
-Before installation, download and review installer/database.sh from the selected branch and run it with Bash if you need a new local MySQL database. It requires sudo mysql socket authentication and OpenSSL. It prints a generated password to your terminal; store securely and avoid recording the session. Existing database names and usernames are rejected. If provisioning fails midway, inspect partial objects manually; no automatic deletion is attempted.
+```bash
+bash install.sh --ref feature/guided-installer --mode local
+```
 
-After installation, from the application directory:
+Respond to the prompts:
+
+| Prompt | Example / action |
+| --- | --- |
+| Installation directory | legal-desk-assistance (must not exist) |
+| Application URL | http://localhost:8000 |
+| Database option | 1 existing empty database; 2 create new local database; 3 cancel |
+| Database name | legal_desk_assistance |
+| Database user | legal_desk_user |
+| Database host | 127.0.0.1 |
+| Database port | 3306 |
+
+Option 1: ask your database administrator to create an empty database and a dedicated user with privileges scoped to that database. Enter its password at the hidden prompt. Retry incorrect credentials when offered. Use explicit TCP (127.0.0.1), not localhost, to remain compatible with the updater.
+
+Option 2: choose sudo socket authentication, root password or a custom local MySQL administrator. The administrator must have schema/user creation and grant privileges and access to mysql.user. Password authentication may prompt more than once. The installer generates the application password and saves it in the restricted .env. If names already exist, choose different names or cancel; existing objects are not overwritten. Standalone provisioning is also available via bash installer/database.sh from a reviewed checkout; it displays the generated password, so protect terminal output.
+
+The installer clones the revision, configures .env, installs dependencies, builds assets, migrates the empty database and prompts for Super Admin initialization. Follow the account prompts and retain credentials securely.
+
+## 5. Open and test the application
+
+```bash
+cd "$HOME/legal-desk-setup/legal-desk-assistance"
+php artisan serve --host=127.0.0.1 --port=8000
+```
+
+Open http://localhost:8000. Sign in with the initialized Super Admin account. Configure Firm Settings, create a test contact and case, upload a fictional document and verify download. Stop the server with Ctrl+C. See [User Tutorial](User-Tutorial.md).
+
+## 6. Production installation (administrator only)
+
+Use a reviewed revision, --mode production and an HTTPS URL. Choose a new directory under /var/www writable by the deployment account. Confirm migrations only for the dedicated empty database. The interactive installer offers optional SMTP/AI configuration and a deployment wizard; these can also be run later from the application root:
 
 ```bash
 bash installer/services.sh
 bash installer/deployment.sh
 ```
 
-The services helper configures SMTP and optional approved OpenAI access. Special characters unsupported by the environment writer must be configured manually. The deployment helper requires an existing PHP-FPM installation, dedicated service account/pool, Apache, TLS certificates, ACL utilities and a path under /var/www. Verify that the selected PHP-FPM socket actually belongs to the intended pool and that Apache can traverse the public path. It offers ACL changes, ClamAV installation and a cron entry separately. Review existing scheduler entries before accepting. It generates an Apache candidate for a dedicated host or an Alias inside an existing HTTPS virtual host; it does not install or enable the candidate or obtain certificates. Review and apply manually, enable required Apache modules, run configtest and reload. Verify scanner signatures and enable document scanning manually. Complete the README go-live checklist. All helpers are experimental and require staging tests.
+The services helper requires ACL tools for safe configuration replacement. Keep AI disabled unless approved. The deployment wizard requires an existing dedicated PHP-FPM pool/service identity, Apache and TLS certificates; it offers ACL changes, ClamAV and scheduler setup and generates an Apache candidate. It does not activate Apache configuration or obtain certificates. Review the candidate, verify the pool/socket and public-only document root, run apache2ctl configtest and reload manually. Follow the [README production checklist](../README.md#production-deployment-ubuntu--apache--mysql). Verify HTTPS, login, private document authorization, scanner signatures, mail, scheduler, permissions and backups before opening access. Do not use artisan serve in production.
 
-## Phase 3: upgrading an existing installation (experimental)
+## 7. Non-interactive installation (advanced)
 
-The updater is intended for a clean Git checkout of a production installation with MySQL, local storage/app documents, installed Composer dependencies and an unprivileged deployment user. It requires Bash, Git, PHP, Composer, npm, Node, mysqldump, tar, flock and realpath. It supports a simple MySQL connection with host/port, not DB_URL, socket or read/write splitting. Confirm that mysqldump is compatible with the server and that the account has backup privileges. Use transactional tables. External storage, external databases and custom deployment layouts require separate backup arrangements.
+Use --non-interactive with INSTALL_DIR, APP_URL, DB_DATABASE, DB_USERNAME, DB_PASSWORD and optional DB_HOST/DB_PORT supplied securely in the environment. Production requires CONFIRM_MIGRATE=yes. Initialize Super Admin afterward using php artisan legal-desk:setup-super-admin. Avoid secrets in shell history; clear exported inputs afterward. The environment writer rejects quotes, dollar signs, backslashes and control characters in passwords; use a strong compatible generated secret or manual configuration. Use a clean shell without conflicting inherited application settings.
 
-Review the target commit or release in staging. Stop scheduled tasks and supervised queue workers, drain active requests and prevent other processes or hosts from writing to the database and storage. Maintenance mode alone does not guarantee consistency. Ensure enough disk space and a protected backup directory outside the application and all public web roots. Do not run as root. If update.sh is not present in your current release, download the reviewed script into the application root and keep the Git working tree clean (for example, place it there as a locally excluded file after reviewing it).
+## 8. Update an existing installation
+
+Do not run install.sh again. From the existing clean Git application root, review the target revision and test it in staging. The updater must already be present at a reviewed revision. It requires a forward target, installed Composer dependencies, simple MySQL TCP configuration matching .env and standard local storage roots. It rejects localhost, DB_URL, sockets, read/write splitting and symlinked storage. Custom/external storage requires separate arrangements.
+
+Before proceeding: test recovery, stop ALL database and document writers on every host (web traffic, active requests, workers, scheduler, integrations), check disk space and use a protected encrypted filesystem outside the application and web roots. Disk checks are estimates, not a guarantee. Do not use root.
 
 ```bash
-bash update.sh REVIEWED_REF /absolute/private/backup-directory
+git status
+git rev-parse HEAD
+umask 077
+mkdir -p "$HOME/legal-desk-backups"
+bash update.sh REVIEWED_REF "$HOME/legal-desk-backups"
 ```
 
-The script fetches origin, requires a forward-only target, locks against another updater, prompts for confirmation, enables maintenance mode, copies .env, dumps MySQL, archives storage/app and records the old and target commit. It checks backup files before changing code. It checks out the target detached, installs locked production dependencies, builds assets, checks that .env has not changed, migrates, rebuilds caches, requests queue restart and exits maintenance mode. It never regenerates APP_KEY or seeds data. Resume scheduler and supervised workers only after verifying the application. A queue restart signal is not a substitute for restarting stopped workers.
+Replace REVIEWED_REF with the reviewed commit/tag/branch. Confirm the displayed revisions and writer suspension only if true. The updater creates and verifies a plaintext backup before checkout, installs locked dependencies, builds assets, migrates, caches configuration and views, requests queue restart and exits maintenance mode. It does not regenerate APP_KEY or seed data. Verify web-service ACLs, HTTPS, authentication, documents, migrations and email before reopening traffic and restarting stopped workers/scheduler.
 
-Backups contain confidential client information and secrets. Local permissions are restrictive but backups are not encrypted by this script. Use encrypted storage, restricted access, off-host copies, retention policies and tested restores. The SQL dump does not include MySQL users, server configuration, routines or events. Back up any required external data separately. Backup existence and archive readability are not proof of restorability.
+Record the exact backup path printed by the updater. Follow [Backup, encryption and recovery](Disaster-Recovery.md) to verify and encrypt it. Encryption is a separate command, not an updater flag. There is no dedicated backup-only script; a same-revision update still runs deployment operations and is not a harmless backup-only command.
 
-### Failure and recovery
+## 9. If something fails
 
-If a failure occurs after maintenance mode starts, leave the application offline. Record the error, inspect the backup directory and check whether migrations ran. A failed backup may be incomplete; never restore from it without validation. Do not rerun blindly, reset the Git tree or run migrate:fresh. If the database has changed, rolling back code alone may be incompatible.
-
-For a full rollback, keep all writers stopped, verify the backup and restore it into an isolated test environment first. Have the database administrator restore the verified SQL dump to the intended database (including removing incompatible post-upgrade objects as appropriate), restore storage/app and the original .env with restricted permissions, and check out the recorded previous commit. Reinstall locked dependencies and rebuild assets for that revision. Rebuild Laravel caches, verify migrations and functionality, then run php artisan up and resume services. Never overwrite newer client data without explicit approval and a recovery plan. If the failure occurred before any database or storage changes, a reviewed code-only recovery may suffice.
-
-No automatic destructive rollback is performed. Runtime and recovery tests on disposable Ubuntu/MySQL installations remain required before production use.
-
-## Guided installer and updater (experimental)
-
-See [installation guide](Installation-Guide.md) and [installer FAQ and release checklist](Installer-FAQ.md). Review scripts before execution. During branch testing use `bash install.sh --ref feature/guided-installer`; run `bash install.sh --check-only` first. Interactive production installation offers optional services and deployment helpers after application setup. Database provisioning is available interactively or as a separate pre-install step. Apache activation, certificates and PHP-FPM pool setup remain manual. For existing installations use `bash update.sh REVIEWED_REF /absolute/private/backup-directory` only after staging and restore tests. Run `bash tests/installer/smoke.sh` for non-destructive validation. CI and real Ubuntu/MySQL deployment and recovery results must be verified before release.
-
-### Phase 4.1: database setup
-
-Interactive install.sh now clones the selected release before presenting the database menu. Choose an existing empty database or provision a new local database. For provisioning choose sudo socket authentication, root password, or a custom local administrator with access to mysql.user and schema creation/grant privileges. The MySQL client prompts for the administrator password twice (validation and creation); it is not stored by the installer. The application password is generated automatically and stored in the restricted .env on successful configuration. Standalone bash installer/database.sh remains available and displays the generated application password. Existing database credentials can be retried; empty passwords are rejected. Non-interactive mode requires an existing database. Provisioning failures may leave partial objects and failed installations retain the cloned directory; inspect both before retrying, never delete existing data blindly. Automatic provisioning is local only. Test all authentication paths on disposable MySQL before release.
-
-Database provisioning reports existing database names and usernames separately. Choose to retry with alternative names without cloning again, or cancel. No existing objects are deleted or overwritten. Password-based administrators may be prompted again for each conflict check.
-
-### Updater backup integrity and recovery (Phase 5.1)
-
-Fresh installations create local storage directories. If storage/app is absent during an update, investigate the configured document storage and confirm it is genuinely empty before authorizing directory creation. The updater checks source readability and backup destination writability before maintenance mode. Backups contain STATUS (INCOMPLETE or COMPLETE) and SHA256SUMS; verify with (cd "$BACKUP" && sha256sum -c SHA256SUMS). COMPLETE means backup operations and checksum verification succeeded, not that a restore was tested. Do not restore an incomplete backup as a full set. On pre-checkout backup failure the updater attempts to exit maintenance mode; verify access before resuming workers. Once checkout begins, failures leave the application offline where possible: inspect the reported phase and backup, and follow the reviewed restore plan. No automatic rollback is performed. Keep backups private and off-host according to policy. Existing backups created by older scripts do not contain these markers. The updater must itself be upgraded or obtained from a reviewed revision before these safeguards apply.
+The installer retains partial files and database objects. Do not rerun against a partially migrated database or delete existing data. The updater attempts to restore access on early backup failure; after checkout begins it leaves maintenance mode where possible. Keep writers stopped, inspect the reported phase and backup, and consult the recovery guide. Never blindly rerun, regenerate APP_KEY, run migrate:fresh or roll back code after database changes. See [FAQ](Installer-FAQ.md).
