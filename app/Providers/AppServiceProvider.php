@@ -56,6 +56,9 @@ class AppServiceProvider extends ServiceProvider
             && ($target->demo_expires_at === null || $actor->is_super_admin)
             && ($actor->is($target) || (! $target->is_super_admin && ($actor->is_super_admin || ! $target->is_admin))));
         Gate::define('grant-admin', fn (User $user): bool => $user->has_access && $user->is_super_admin);
-        Gate::define('update-firm-settings', fn (User $user): bool => $user->has_access && $user->is_super_admin);
+	    Gate::define('update-firm-settings', fn (User $user): bool => $user->has_access && $user->is_super_admin);
+	    Gate::define('run-security-audit', fn ($user) => $user->is_super_admin);
+	    Gate::define('run-security-remediation', fn ($user) => $user->is_super_admin);
+        Gate::define('run-security-rollback', fn ($user) => $user->is_super_admin);        
     }
 }
