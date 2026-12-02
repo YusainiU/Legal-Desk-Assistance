@@ -3,8 +3,18 @@ return [
     'rollback' => ['enabled' => env('SECURITY_AUDITOR_ROLLBACK_ENABLED', false)],
     'web_enabled' => env('SECURITY_AUDITOR_WEB_ENABLED', false),
     'remediation' => [
-        'enabled' => env('SECURITY_AUDITOR_REMEDIATION_ENABLED', false),
-        'connection' => env('SECURITY_AUDITOR_QUEUE_CONNECTION', 'database'),
+        'enabled' => env(
+            'SECURITY_AUDITOR_REMEDIATION_ENABLED',
+            false
+        ),
+        'allow_production' => env(
+            'SECURITY_AUDITOR_ALLOW_PRODUCTION_REMEDIATION',
+            false
+        ),
+        'connection' => env(
+            'SECURITY_AUDITOR_QUEUE_CONNECTION',
+            'database'
+        ),
     ],
     'executables' => [
         'composer' => env('SECURITY_AUDITOR_COMPOSER'),
@@ -21,4 +31,5 @@ return [
         'isolated_host' => env('SECURITY_AUDITOR_TEST_ISOLATED_HOST', false),
         'timeout' => (int) env('SECURITY_AUDITOR_TEST_TIMEOUT', 120),
     ],
+    
 ];
