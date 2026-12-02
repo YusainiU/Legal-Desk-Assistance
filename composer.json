@@ -12,7 +12,8 @@
     "laravel/tinker": "^3.2",
     "simplydigital/legal-desk-law-resources": "@dev",
     "simply-digital/laravel-rich-editor": "dev-main",
-    "ezyang/htmlpurifier": "^4.18"
+    "ezyang/htmlpurifier": "^4.18",
+    "simplydigital/laravel-security-auditor": "^0.2.0"
   },
   "autoload": {
     "psr-4": {
@@ -32,6 +33,11 @@
     ]
   },
   "repositories": [
+    {
+      "name": "security-auditor",
+      "type": "vcs",
+      "url": "https://github.com/YusainiU/Laravel-Security-Auditor.git"
+    },
     {
       "type": "path",
       "url": "packages/Simplydigital/legal-desk-law-resources",
