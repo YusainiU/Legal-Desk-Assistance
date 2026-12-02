@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "0200cd542b734d24f246684718cd0968",
+    "content-hash": "a8efa8b46d5de52d514d00335769f363",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -4308,16 +4308,16 @@
         },
         {
             "name": "simplydigital/laravel-security-auditor",
-            "version": "v0.1.0",
+            "version": "v0.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/YusainiU/Laravel-Security-Auditor.git",
-                "reference": "63b6a90a4ee9d7060da3fc8c51c1ff4a10beb470"
+                "reference": "5d322d873b9271fc9a2180283029744ff8270352"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/YusainiU/Laravel-Security-Auditor/zipball/63b6a90a4ee9d7060da3fc8c51c1ff4a10beb470",
-                "reference": "63b6a90a4ee9d7060da3fc8c51c1ff4a10beb470",
+                "url": "https://api.github.com/repos/YusainiU/Laravel-Security-Auditor/zipball/5d322d873b9271fc9a2180283029744ff8270352",
+                "reference": "5d322d873b9271fc9a2180283029744ff8270352",
                 "shasum": ""
             },
             "require": {
@@ -4344,14 +4344,14 @@
             ],
             "description": "Read-only security auditing for Laravel applications",
             "support": {
-                "source": "https://github.com/YusainiU/Laravel-Security-Auditor/tree/v0.1.0",
+                "source": "https://github.com/YusainiU/Laravel-Security-Auditor/tree/v0.2.0",
                 "issues": "https://github.com/YusainiU/Laravel-Security-Auditor/issues"
             },
-            "time": "2026-12-01T14:04:04+00:00"
+            "time": "2026-12-02T19:09:33+00:00"
         },
         {
             "name": "simplydigital/legal-desk-law-resources",
-            "version": "dev-main",
+            "version": "dev-feature/security-auditor-integration",
             "dist": {
                 "type": "path",
                 "url": "packages/Simplydigital/legal-desk-law-resources",
