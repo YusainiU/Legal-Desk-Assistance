@@ -13,7 +13,7 @@
     "simplydigital/legal-desk-law-resources": "@dev",
     "simply-digital/laravel-rich-editor": "dev-main",
     "ezyang/htmlpurifier": "^4.18",
-    "simplydigital/laravel-security-auditor": "^0.2.0"
+    "simplydigital/laravel-security-auditor": "0.4.0-rc.2"
   },
   "autoload": {
     "psr-4": {

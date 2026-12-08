@@ -16,6 +16,10 @@ return [
             'database'
         ),
     ],
+    	'orchestration' => [
+    	'enabled' => env('SECURITY_AUDITOR_ORCHESTRATION_ENABLED', false),
+    	'service_uid' => env('SECURITY_AUDITOR_ORCHESTRATION_SERVICE_UID'),
+    ],    
     'executables' => [
         'composer' => env('SECURITY_AUDITOR_COMPOSER'),
         'node' => env('SECURITY_AUDITOR_NODE'),

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a8efa8b46d5de52d514d00335769f363",
+    "content-hash": "34625dc31776df281f495d2428b9d928",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -4308,23 +4308,28 @@
         },
         {
             "name": "simplydigital/laravel-security-auditor",
-            "version": "v0.2.0",
+            "version": "v0.4.0-rc.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/YusainiU/Laravel-Security-Auditor.git",
-                "reference": "5d322d873b9271fc9a2180283029744ff8270352"
+                "reference": "f31ddcf867a8798c0a8e1c1238ee087f0052ca5d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/YusainiU/Laravel-Security-Auditor/zipball/5d322d873b9271fc9a2180283029744ff8270352",
-                "reference": "5d322d873b9271fc9a2180283029744ff8270352",
+                "url": "https://api.github.com/repos/YusainiU/Laravel-Security-Auditor/zipball/f31ddcf867a8798c0a8e1c1238ee087f0052ca5d",
+                "reference": "f31ddcf867a8798c0a8e1c1238ee087f0052ca5d",
                 "shasum": ""
             },
             "require": {
                 "illuminate/console": "^12.0 || ^13.0",
                 "illuminate/support": "^12.0 || ^13.0",
                 "php": "^8.3",
+                "ramsey/uuid": "^4.7",
                 "symfony/process": "^7.2 || ^8.0"
+            },
+            "require-dev": {
+                "illuminate/cache": "^12.0 || ^13.0",
+                "illuminate/database": "^12.0 || ^13.0"
             },
             "type": "library",
             "extra": {
@@ -4342,16 +4347,16 @@
             "license": [
                 "GPL-3.0-or-later"
             ],
-            "description": "Read-only security auditing for Laravel applications",
+            "description": "Security auditing and controlled non-production dependency remediation and recovery for Laravel applications",
             "support": {
-                "source": "https://github.com/YusainiU/Laravel-Security-Auditor/tree/v0.2.0",
+                "source": "https://github.com/YusainiU/Laravel-Security-Auditor/tree/v0.4.0-rc.2",
                 "issues": "https://github.com/YusainiU/Laravel-Security-Auditor/issues"
             },
-            "time": "2026-12-02T19:09:33+00:00"
+            "time": "2026-12-08T15:02:06+00:00"
         },
         {
             "name": "simplydigital/legal-desk-law-resources",
-            "version": "dev-feature/security-auditor-integration",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "packages/Simplydigital/legal-desk-law-resources",
@@ -10257,6 +10262,7 @@
     "minimum-stability": "stable",
     "stability-flags": {
         "simply-digital/laravel-rich-editor": 20,
+        "simplydigital/laravel-security-auditor": 5,
         "simplydigital/legal-desk-law-resources": 20
     },
     "prefer-stable": false,
