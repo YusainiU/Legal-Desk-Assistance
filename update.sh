@@ -4,7 +4,13 @@ umask 077
 cd -- "$(dirname -- "$0")"
 die(){ printf '%s\n' "$*" >&2; exit 1; }
 [[ $(id -u) != 0 ]] || die 'Run as deployment user, not root.'
-[[ $# == 2 ]] || die 'Usage: bash update.sh REVIEWED_REF ABSOLUTE_BACKUP_DIRECTORY'
+verify_only=0
+if [[ ${1:-} == --verify-proposal ]]; then
+ [[ $# == 5 ]] || die 'Usage: bash update.sh --verify-proposal BASE_SHA APPROVED_SHA ORIGIN_BRANCH ABSOLUTE_VERIFIER_PATH'
+ verify_only=1
+else
+ [[ $# == 2 ]] || die 'Usage: bash update.sh REVIEWED_REF ABSOLUTE_BACKUP_DIRECTORY'
+fi
 # Reject inherited application settings before invoking Laravel or Composer.
 for setting in $(compgen -e); do
  case "$setting" in
@@ -13,18 +19,39 @@ for setting in $(compgen -e); do
   exit 1;;
  esac
 done
-ref=$1
-backup_root=$2
-[[ $ref != -* && $backup_root == /* ]] || die 'Invalid arguments'
-[[ -f artisan && -f .env && -f vendor/autoload.php && -d .git ]] || die 'Existing Git installation required'
-for cmd in git php composer npm node mysqldump tar flock realpath sha256sum; do command -v "$cmd" >/dev/null || die "Missing $cmd"; done
-exec 9>.git/legal-desk-update.lock
+[[ -d .git ]] || die 'Existing Git installation required'
+if ((verify_only)); then
+ export GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
+else
+ ref=$1
+ backup_root=$2
+ [[ $ref != -* && $backup_root == /* ]] || die 'Invalid arguments'
+ [[ -f artisan && -f .env && -f vendor/autoload.php ]] || die 'Existing Git installation required'
+ for cmd in git php composer npm node mysqldump tar flock realpath sha256sum; do command -v "$cmd" >/dev/null || die "Missing $cmd"; done
+fi
+exec 9>>.git/legal-desk-update.lock
 flock -n 9 || die 'Another updater is running'
-[[ -z $(git status --porcelain) ]] || die 'Working tree is not clean; review changes first'
+status=$(git status --porcelain)
+[[ -z $status ]] || die 'Working tree is not clean; review changes first'
+[[ ! -e storage/framework/down && ! -L storage/framework/down ]] || die 'Application already in maintenance mode; investigate first'
+if ((verify_only)); then
+ # Check an already fetched origin branch. Never enter the deployment path on success.
+ git check-ref-format "refs/remotes/origin/$4" || die 'Invalid review branch'
+ target=$(git rev-parse --verify "refs/remotes/origin/$4^{commit}") || die 'Review branch unavailable'
+ [[ $5 == /* && -f $5 && ! -L $5 ]] || die 'Missing Auditor verifier'
+ # Pin Auditor 0fcdb22 and execute the exact checked bytes, even if the file is replaced.
+ [[ $(stat -c %s -- "$5") == 4151 ]] || die 'Untrusted Auditor verifier'
+ verifier=$(head -c 4151 -- "$5")
+ digest=$(printf '%s\n' "$verifier" | sha256sum)
+ [[ ${digest%% *} == 7a1bb414a412471539c1cb41f8f2840be85985cb4683fbba480a6c50756fad2e ]] || die 'Untrusted Auditor verifier'
+ verified=$(bash -s -- verify-target "$2" "$3" "$target" <<<"$verifier") || die 'Auditor verification failed'
+ [[ $verified == "$target" ]] || die 'Unexpected Auditor verification result'
+ printf 'Verified Git target only: %s\n' "$verified"
+ exit 0
+fi
 root=$(pwd -P)
 backup_root=$(realpath -m "$backup_root")
 [[ $backup_root != "$root" && $backup_root != "$root/"* ]] || die 'Backups must be outside application tree'
-[[ ! -f storage/framework/down ]] || die 'Application already in maintenance mode; investigate first'
 git fetch --tags origin
 target=$(git rev-parse --verify "refs/remotes/origin/$ref^{commit}" 2>/dev/null || git rev-parse --verify "$ref^{commit}")
 old=$(git rev-parse HEAD)

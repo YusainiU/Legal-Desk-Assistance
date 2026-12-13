@@ -72,4 +72,5 @@ INPUT
  [[ $(grep -c 'Database already exists:' <<< "$output") == 2 ]]
  [[ $(grep -c 'Username already exists:' <<< "$output") == 2 ]]
 )
+bash tests/installer/proposal.sh
 echo 'Installer smoke checks passed'

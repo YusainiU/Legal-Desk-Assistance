@@ -105,6 +105,20 @@ Replace REVIEWED_REF with the reviewed commit/tag/branch. Confirm the displayed 
 
 Record the exact backup path printed by the updater. Follow [Backup, encryption and recovery](Disaster-Recovery.md) to verify and encrypt it. Encryption is a separate command, not an updater flag. There is no dedicated backup-only script; a same-revision update still runs deployment operations and is not a harmless backup-only command.
 
+### Check an Auditor proposal without deploying
+
+In an isolated clean installation, use the exact [Auditor verifier at 0fcdb22](https://github.com/YusainiU/Laravel-Security-Auditor/blob/0fcdb2226c3e306fad28556945f15400b3cae90b/bin/proposal-ci) from a trusted checkout outside the application. This version is pinned by SHA-256 in the updater. The installed rc.5 package lacks the helper. Leave vendor files untouched.
+
+Use full base and candidate commit IDs from the administrator's review for this installation. Supply the short branch name of an already fetched origin branch and the absolute verifier path. The branch must be available locally in a full Git clone.
+
+```bash
+bash update.sh --verify-proposal "$BASE_SHA" "$APPROVED_SHA" "$REVIEW_BRANCH" "$VERIFIER"
+```
+
+The check takes the updater lock, rejects a dirty tree or file maintenance marker, and compares the installed HEAD and resolved branch with the supplied pair. The candidate must be a direct child containing only regular lockfile modifications. Success prints the verified commit and exits before backup, checkout, dependency installation or migration. No application services are called.
+
+This is a Git check only. It cannot authenticate approval, verify active recovery holds or authorize deployment. It releases the lock on exit. The ordinary two-argument updater remains a separate interactive operation. Never chain the two commands or automate the confirmation prompt. Automated promotion requires independent admission checks and revalidation under the deployment lock.
+
 ## 9. If something fails
 
 The installer retains partial files and database objects. Do not rerun against a partially migrated database or delete existing data. The updater attempts to restore access on early backup failure; after checkout begins it leaves maintenance mode where possible. Keep writers stopped, inspect the reported phase and backup, and consult the recovery guide. Never blindly rerun, regenerate APP_KEY, run migrate:fresh or roll back code after database changes. See [FAQ](Installer-FAQ.md).
