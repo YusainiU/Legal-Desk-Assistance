@@ -9,8 +9,10 @@ case ${1:-} in
  --verify-proposal) check_mode=verify-target ;;
  --approval-request) check_mode=approval-request ;;
  --accept-proposal) check_mode=accept-proposal ;;
+ --deployment-request) check_mode=deployment-request ;;
+ --deploy-proposal) check_mode=check-deployment ;;
 esac
-if [[ $check_mode == accept-proposal ]]; then
+if [[ $check_mode == accept-proposal || $check_mode == check-deployment ]]; then
  [[ $# == 6 ]] || die 'Expected BASE_SHA CANDIDATE_SHA ORIGIN_BRANCH ABSOLUTE_VERIFIER_PATH ABSOLUTE_REQUEST_PATH'
 elif [[ -n $check_mode ]]; then
  [[ $# == 5 ]] || die 'Expected BASE_SHA CANDIDATE_SHA ORIGIN_BRANCH ABSOLUTE_VERIFIER_PATH'
@@ -41,17 +43,19 @@ status=$(git status --porcelain)
 [[ -z $status ]] || die 'Working tree is not clean; review changes first'
 [[ ! -e storage/framework/down && ! -L storage/framework/down ]] || die 'Application already in maintenance mode; investigate first'
 if [[ -n $check_mode ]]; then
- # Check an already fetched origin branch. Never enter the deployment path on success.
+ # Check an already fetched origin branch.
  git check-ref-format "refs/remotes/origin/$4" || die 'Invalid review branch'
  target=$(git rev-parse --verify "refs/remotes/origin/$4^{commit}") || die 'Review branch unavailable'
  [[ $5 == /* && -f $5 && ! -L $5 ]] || die 'Missing Auditor verifier'
  # Only the historical Git check may use the previous pinned helper.
  size=$(stat -c %s -- "$5")
- [[ $size == 7037 || ( $size == 4151 && $check_mode == verify-target ) ]] || die 'Untrusted Auditor verifier'
+ [[ $size == 7537 || $size == 7037 || ( $size == 4151 && $check_mode == verify-target ) ]] || die 'Untrusted Auditor verifier'
  verifier=$(head -c "$size" -- "$5")
  digest=$(printf '%s\n' "$verifier" | sha256sum)
  case ${digest%% *} in
-  088c9e86a701e3e7153887a92e8eeda41b20e902908ec27d693e65647381fcc6) ;;
+  8275548f9a2359e21d29c0d2b0c77f169488c5ad927f2aa0186e17c85cc41a17) ;;
+  088c9e86a701e3e7153887a92e8eeda41b20e902908ec27d693e65647381fcc6)
+   [[ $check_mode != *deployment* ]] || die 'Verifier does not support execution' ;;
   7a1bb414a412471539c1cb41f8f2840be85985cb4683fbba480a6c50756fad2e)
    [[ $check_mode == verify-target ]] || die 'Verifier does not support approval' ;;
   *) die 'Untrusted Auditor verifier' ;;
@@ -63,9 +67,14 @@ if [[ -n $check_mode ]]; then
   [[ $preflight == auditor-preflight-clear-v1 ]] || die 'Unexpected deployment preflight result'
  fi
  args=("$check_mode" "$2" "$3" "$target")
- if [[ $check_mode == accept-proposal ]]; then args+=("$6"); fi
+ if [[ $check_mode == accept-proposal || $check_mode == check-deployment ]]; then args+=("$6"); fi
  verified=$(bash -s -- "${args[@]}" <<<"$verifier") || die 'Auditor verification failed'
- if [[ $check_mode == approval-request ]]; then
+ if [[ $check_mode == check-deployment ]]; then
+  [[ $verified == "$target" ]] || die 'Unexpected Auditor verification result'
+  # Keep the updater lock open until promotion or recovery finishes.
+  source installer/deploy-dependencies.sh
+  deploy_dependencies "$2" "$3" "$4" "$6" "$verifier"
+ elif [[ $check_mode == approval-request || $check_mode == deployment-request ]]; then
   printf '%s\n' "$verified"
  else
   [[ $verified == "$target" ]] || die 'Unexpected Auditor verification result'

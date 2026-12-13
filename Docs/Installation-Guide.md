@@ -138,6 +138,27 @@ bash update.sh --accept-proposal "$BASE_SHA" "$CANDIDATE_SHA" "$REVIEW_BRANCH" "
 
 Both modes check the Git target and application preflight under the updater lock. A hold, maintenance marker, unavailable preflight or incompatible helper blocks processing. Acceptance records the signed decision once in the private Git policy directory and exits. Preserve the receipt even after failure. These modes never start the deployment path, authorize a migration or clear recovery evidence. Keep production remediation disabled.
 
+### Rehearse a signed deployment in isolation
+
+This development path is restricted to a newly provisioned disposable testing application on loopback. Never repurpose a live installation or change its environment. Use the [execution helper at ae4cb0c](https://github.com/YusainiU/Laravel-Security-Auditor/blob/ae4cb0cd4b568b5655341785e97a60714194e73a/bin/proposal-ci) outside the checkout and install the matching Auditor through the fixture lockfile. Use a clean deployment account, trusted PATH, PHP cURL, file maintenance, uncached testing configuration and a dedicated HTTP listener at the configured loopback URL with an explicit port. Use disposable storage, cache and database services. Use a private parent directory owned by the deployment user (0700) on the same filesystem as vendor, bootstrap/cache and public/build. The updater creates a private sibling directory there. Keep Git metadata private.
+
+Complete the isolated build and application tests first. Stop ordinary traffic, workers, scheduled tasks and all other writers. Leave only the dedicated health listener. In the clean fixture with the policy above, prepare a separate execution request.
+
+```bash
+umask 077
+bash update.sh --deployment-request "$BASE_SHA" "$CANDIDATE_SHA" "$REVIEW_BRANCH" "$HELPER" > "$REQUEST"
+```
+
+The signer must verify the target, revisions, complete diff, test results, paused writers and recovery plan. Sign the exact request on the independent administrator workstation with the same OpenSSH command as above. The execution purpose includes the paused writer attestation. Keep writers paused until the result has been checked. The protected job receiving the signed pair runs the following once.
+
+```bash
+bash update.sh --deploy-proposal "$BASE_SHA" "$CANDIDATE_SHA" "$REVIEW_BRANCH" "$HELPER" "$REQUEST"
+```
+
+The job stages Composer and npm installs and a Vite build in a private directory, rechecks approval and admission, then replaces the locked dependencies and built assets under maintenance. It runs no migrations. It checks both fresh audits, health, the welcome page and served asset bytes. The previous vendor, build and bootstrap cache directories remain under the printed private operation directory. Keep that directory, approvals and receipts confidential. Before resuming writers, compare both complete Vite trees with `bash tests/installer/compare-build.sh "$CI_ROOT" "$DEPLOYED_ROOT"` using the exact reviewed revision in both checkouts. Investigate any difference.
+
+If post-promotion verification fails, the updater attempts to restore those directories and the previous revision under its own maintenance marker. A restored deployment still returns failure. Partial moves, changed ownership, recovery holds or uncertain results require manual review. Preserve all evidence and keep ordinary traffic and workers stopped. Never remove a lock, maintenance file or approval receipt to retry. The build runs under the fixture account and provides no security boundary against malicious packages. Production execution remains unsupported.
+
 ### Verify frontend assets
 
 Installation, update and recovery check the Vite manifest and its referenced files after building. To repeat the check from the application root, run `php installer/verify-assets.php`. It must find the stylesheet and case summary entry points, every referenced chunk and nonempty readable assets within the build directory. Installation and update stop before migrations if this fails.

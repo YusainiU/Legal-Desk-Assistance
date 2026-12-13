@@ -10,12 +10,14 @@ if [[ -n $helper ]]; then helper=$(realpath -e "$helper"); fi
 mkdir "$tmp/app" "$tmp/bin"
 cd "$tmp/app"
 cp "$root/update.sh" .
+mkdir installer
+cp "$root/installer/deploy-dependencies.sh" installer/
 git init -q
 git config user.name Fixture
 git config user.email fixture@example.invalid
 printf '{}\n' >composer.lock
 printf '{}\n' >package-lock.json
-git add update.sh composer.lock package-lock.json
+git add update.sh installer composer.lock package-lock.json
 git commit -qm base
 base=$(git rev-parse HEAD)
 printf '{"fixed":true}\n' | tee composer.lock >package-lock.json
@@ -51,7 +53,7 @@ fi
 verify(){ bash update.sh --verify-proposal "$base" "$candidate" review "$helper"; }
 verify > "$tmp/output"
 grep -Fxq "Verified Git target only: $candidate" "$tmp/output"
-if [[ $(stat -c %s "$helper") == 7037 ]]; then
+if [[ $(stat -c %s "$helper") != 4151 ]]; then
     policy=.git/security-auditor
     mkdir -m 700 "$policy"
     echo legal-desk-test > "$policy/target"
@@ -71,6 +73,21 @@ STUB
     grep -Fxq 'target=legal-desk-test' "$tmp/request"
     if bash update.sh --accept-proposal "${args[@]}" "$tmp/request" 2>/dev/null; then exit 1; fi
     ssh-keygen -q -Y sign -f "$tmp/admin" -n security-auditor-update-v1 "$tmp/request"
+    if bash update.sh --deploy-proposal "${args[@]}" "$tmp/request" 2>/dev/null; then exit 1; fi
+    if [[ $(stat -c %s "$helper") == 7537 ]]; then
+        bash update.sh --deployment-request "${args[@]}" > "$tmp/deploy"
+        grep -Fxq 'purpose=deploy-dependencies-writers-paused-v1' "$tmp/deploy"
+        ssh-keygen -q -Y sign -f "$tmp/admin" -n security-auditor-update-v1 "$tmp/deploy"
+        echo '/storage/app/' >> .git/info/exclude
+        mkdir -p storage/app/security-auditor
+        (
+            flock -n 7
+            if bash update.sh --deploy-proposal "${args[@]}" "$tmp/deploy" 2>"$tmp/error"; then exit 1; fi
+            grep -q 'Application deployment lock occupied' "$tmp/error"
+        ) 7>>storage/app/security-auditor/deployment.lock
+        if bash update.sh --deploy-proposal "${args[@]}" "$tmp/deploy" 2>"$tmp/error"; then exit 1; fi
+        [[ -z $(find "$policy" -name 'accepted-*') && $(git rev-parse HEAD) == "$base" ]]
+    fi
     mv "$tmp/preflight" "$tmp/hold"
     if bash update.sh --accept-proposal "${args[@]}" "$tmp/request" 2>/dev/null; then exit 1; fi
     [[ -z $(find "$policy" -name 'accepted-*') ]]
