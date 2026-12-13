@@ -45,6 +45,22 @@ deployment_failure(){
  exit "$rc"
 }
 
+# Run project JavaScript offline. Only the Vite output persists outside the sandbox.
+build_assets(){
+ local node npm
+ node=$(realpath -e "$(command -v node)") || return 1
+ npm=$(realpath -e "$(command -v npm)") || return 1
+ [[ $npm == */bin/npm-cli.js && -d public && ! -L public && -d node_modules && ! -L node_modules ]] || return 1
+ mkdir public/build node_modules/.vite-temp || return 1
+ /usr/bin/bwrap --unshare-all --unshare-user --disable-userns --die-with-parent --new-session \
+  --clearenv --setenv HOME /tmp --setenv PATH /tools:/usr/bin \
+  --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
+  --ro-bind "$node" /tools/node --ro-bind "${npm%/bin/npm-cli.js}" /tools/npm-cli \
+  --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$PWD" /stage \
+  --tmpfs /stage/node_modules/.vite-temp --bind "$PWD/public/build" /stage/public/build \
+  --chdir /stage -- /tools/node /tools/npm-cli/bin/npm-cli.js run build --ignore-scripts </dev/null
+}
+
 deploy_dependencies(){
  base=$1
  candidate=$2
@@ -76,8 +92,8 @@ deploy_dependencies(){
   "${clean[@]}" composer --no-plugins --no-scripts install --no-dev --prefer-dist --optimize-autoloader --no-interaction
   "${clean[@]}" composer --no-plugins --no-scripts check-platform-reqs --no-dev
   "${clean[@]}" npm ci --ignore-scripts --no-audit
-  "${clean[@]}" npm run build --ignore-scripts
-  "${clean[@]}" php installer/verify-assets.php
+  build_assets
+  "${clean[@]}" php installer/verify-assets.php --deployment
  ) 8>&- 9>&-
  for part in vendor public/build bootstrap/cache; do
   [[ -d $part && ! -L $part && $(stat -c %d "$part") == "$(stat -c %d "$operation")" ]] || die 'Unsafe deployment layout'

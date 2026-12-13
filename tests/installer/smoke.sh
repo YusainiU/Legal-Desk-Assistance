@@ -32,6 +32,22 @@ trap 'rm -rf -- "$tmp"' EXIT
  reject_build
  echo css > public/build/assets/app.css
  php "$verifier"
+ php "$verifier" --deployment
+ reject_output(){ if php "$verifier" --deployment 2>/dev/null; then echo 'Unexpected build output accepted' >&2; exit 1; fi; }
+ echo unused > public/build/assets/extra.js
+ reject_output
+ mv public/build/assets/extra.js public/build/extra.txt
+ reject_output
+ mv public/build/extra.txt unused
+ ln -s app.css public/build/assets/linked.css
+ reject_output
+ mv public/build/assets/linked.css linked-css
+ sed -i 's/pdf[.]js/pdf.txt/' "$manifest"
+ mv public/build/assets/pdf.js public/build/assets/pdf.txt
+ reject_output
+ sed -i 's/pdf[.]txt/pdf.js/' "$manifest"
+ mv public/build/assets/pdf.txt public/build/assets/pdf.js
+ php "$verifier" --deployment
  mv public/build/assets/pdf.js pdf.js
  reject_build
  ln -s ../../../pdf.js public/build/assets/pdf.js
