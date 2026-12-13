@@ -127,7 +127,7 @@ composer install --prefer-dist --no-interaction
 composer check-platform-reqs
 npm ci
 npm run build
-test -s public/build/manifest.json
+php "$script_dir/installer/verify-assets.php"
 phase=verification
 php artisan config:clear
 RECOVERY_EXPECTED_DB="$db" RECOVERY_EXPECTED_PORT="$port" php <<'PHP'

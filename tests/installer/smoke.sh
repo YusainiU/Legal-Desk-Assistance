@@ -14,6 +14,35 @@ grep -Fq 'Inherited configuration variable DB_HOST' <<< "$output"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 (
+ verifier="$PWD/installer/verify-assets.php"
+ cd "$tmp"
+ mkdir -p public/build/assets
+ manifest=public/build/manifest.json
+ reject_build(){ if php "$verifier" 2>/dev/null; then echo 'Incomplete Vite build accepted' >&2; exit 1; fi; }
+ reject_build
+ echo '{' > "$manifest"
+ reject_build
+ echo '{}' > "$manifest"
+ reject_build
+ echo '{"resources/css/app.css":{"file":"assets/app.css","isEntry":true},"resources/js/case-summary.js":{"file":"assets/app.js","isEntry":true,"dynamicImports":["pdf"]},"pdf":{"file":"assets/pdf.js"}}' > "$manifest"
+ echo js > public/build/assets/app.js
+ echo pdf > public/build/assets/pdf.js
+ reject_build
+ touch public/build/assets/app.css
+ reject_build
+ echo css > public/build/assets/app.css
+ php "$verifier"
+ mv public/build/assets/pdf.js pdf.js
+ reject_build
+ ln -s ../../../pdf.js public/build/assets/pdf.js
+ reject_build
+ mv public/build/assets/pdf.js linked
+ mv pdf.js public/build/assets/pdf.js
+ sed -i 's/\["pdf"\]/["unknown"]/' "$manifest"
+ reject_build
+ echo 'Vite build checks passed'
+)
+(
  cd "$tmp"
  printf 'APP_ENV=local\nAPP_DEBUG=true\nDB_PASSWORD=old\n' > .env.example
  export APP_URL=https://example.test INSTALL_MODE=production DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=test DB_USERNAME=test DB_PASSWORD='safe-test-secret'

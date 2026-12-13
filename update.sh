@@ -191,7 +191,7 @@ composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
 composer check-platform-reqs --no-dev
 npm ci
 npm run build
-test -s public/build/manifest.json
+php installer/verify-assets.php
 cmp -s .env "$backup/environment" || die 'Environment changed unexpectedly'
 php artisan config:clear
 php artisan route:clear

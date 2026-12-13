@@ -138,6 +138,12 @@ bash update.sh --accept-proposal "$BASE_SHA" "$CANDIDATE_SHA" "$REVIEW_BRANCH" "
 
 Both modes check the Git target and application preflight under the updater lock. A hold, maintenance marker, unavailable preflight or incompatible helper blocks processing. Acceptance records the signed decision once in the private Git policy directory and exits. Preserve the receipt even after failure. These modes never start the deployment path, authorize a migration or clear recovery evidence. Keep production remediation disabled.
 
+### Verify frontend assets
+
+Installation, update and recovery check the Vite manifest and its referenced files after building. To repeat the check from the application root, run `php installer/verify-assets.php`. It must find the stylesheet and case summary entry points, every referenced chunk and nonempty readable assets within the build directory. Installation and update stop before migrations if this fails.
+
+Before reopening traffic, verify the welcome page and the referenced CSS and JavaScript over HTTP. A healthy `/up` response can coexist with missing assets. A failed check after checkout requires the recovery procedure below.
+
 ## 9. If something fails
 
 The installer retains partial files and database objects. Do not rerun against a partially migrated database or delete existing data. The updater attempts to restore access on early backup failure; after checkout begins it leaves maintenance mode where possible. Keep writers stopped, inspect the reported phase and backup, and consult the recovery guide. Never blindly rerun, regenerate APP_KEY, run migrate:fresh or roll back code after database changes. See [FAQ](Installer-FAQ.md).

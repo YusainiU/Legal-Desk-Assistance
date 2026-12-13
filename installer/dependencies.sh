@@ -8,4 +8,5 @@ install_dependencies(){
  php artisan key:generate --force
  npm ci
  npm run build
+ php installer/verify-assets.php
 }
