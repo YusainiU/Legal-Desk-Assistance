@@ -4,10 +4,16 @@ umask 077
 cd -- "$(dirname -- "$0")"
 die(){ printf '%s\n' "$*" >&2; exit 1; }
 [[ $(id -u) != 0 ]] || die 'Run as deployment user, not root.'
-verify_only=0
-if [[ ${1:-} == --verify-proposal ]]; then
- [[ $# == 5 ]] || die 'Usage: bash update.sh --verify-proposal BASE_SHA APPROVED_SHA ORIGIN_BRANCH ABSOLUTE_VERIFIER_PATH'
- verify_only=1
+check_mode=
+case ${1:-} in
+ --verify-proposal) check_mode=verify-target ;;
+ --approval-request) check_mode=approval-request ;;
+ --accept-proposal) check_mode=accept-proposal ;;
+esac
+if [[ $check_mode == accept-proposal ]]; then
+ [[ $# == 6 ]] || die 'Expected BASE_SHA CANDIDATE_SHA ORIGIN_BRANCH ABSOLUTE_VERIFIER_PATH ABSOLUTE_REQUEST_PATH'
+elif [[ -n $check_mode ]]; then
+ [[ $# == 5 ]] || die 'Expected BASE_SHA CANDIDATE_SHA ORIGIN_BRANCH ABSOLUTE_VERIFIER_PATH'
 else
  [[ $# == 2 ]] || die 'Usage: bash update.sh REVIEWED_REF ABSOLUTE_BACKUP_DIRECTORY'
 fi
@@ -20,7 +26,7 @@ for setting in $(compgen -e); do
  esac
 done
 [[ -d .git ]] || die 'Existing Git installation required'
-if ((verify_only)); then
+if [[ -n $check_mode ]]; then
  export GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
 else
  ref=$1
@@ -34,19 +40,41 @@ flock -n 9 || die 'Another updater is running'
 status=$(git status --porcelain)
 [[ -z $status ]] || die 'Working tree is not clean; review changes first'
 [[ ! -e storage/framework/down && ! -L storage/framework/down ]] || die 'Application already in maintenance mode; investigate first'
-if ((verify_only)); then
+if [[ -n $check_mode ]]; then
  # Check an already fetched origin branch. Never enter the deployment path on success.
  git check-ref-format "refs/remotes/origin/$4" || die 'Invalid review branch'
  target=$(git rev-parse --verify "refs/remotes/origin/$4^{commit}") || die 'Review branch unavailable'
  [[ $5 == /* && -f $5 && ! -L $5 ]] || die 'Missing Auditor verifier'
- # Pin Auditor 0fcdb22 and execute the exact checked bytes, even if the file is replaced.
- [[ $(stat -c %s -- "$5") == 4151 ]] || die 'Untrusted Auditor verifier'
- verifier=$(head -c 4151 -- "$5")
+ # Only the historical Git check may use the previous pinned helper.
+ size=$(stat -c %s -- "$5")
+ [[ $size == 7037 || ( $size == 4151 && $check_mode == verify-target ) ]] || die 'Untrusted Auditor verifier'
+ verifier=$(head -c "$size" -- "$5")
  digest=$(printf '%s\n' "$verifier" | sha256sum)
- [[ ${digest%% *} == 7a1bb414a412471539c1cb41f8f2840be85985cb4683fbba480a6c50756fad2e ]] || die 'Untrusted Auditor verifier'
- verified=$(bash -s -- verify-target "$2" "$3" "$target" <<<"$verifier") || die 'Auditor verification failed'
- [[ $verified == "$target" ]] || die 'Unexpected Auditor verification result'
- printf 'Verified Git target only: %s\n' "$verified"
+ case ${digest%% *} in
+  088c9e86a701e3e7153887a92e8eeda41b20e902908ec27d693e65647381fcc6) ;;
+  7a1bb414a412471539c1cb41f8f2840be85985cb4683fbba480a6c50756fad2e)
+   [[ $check_mode == verify-target ]] || die 'Verifier does not support approval' ;;
+  *) die 'Untrusted Auditor verifier' ;;
+ esac
+ if [[ $check_mode != verify-target ]]; then
+  # The host must have the admission-aware package. An older lock check is insufficient.
+  preflight=$(php artisan security:deployment-lock --check-admission --no-ansi --no-interaction) ||
+   die 'Application deployment preflight blocked or unavailable'
+  [[ $preflight == auditor-preflight-clear-v1 ]] || die 'Unexpected deployment preflight result'
+ fi
+ args=("$check_mode" "$2" "$3" "$target")
+ if [[ $check_mode == accept-proposal ]]; then args+=("$6"); fi
+ verified=$(bash -s -- "${args[@]}" <<<"$verifier") || die 'Auditor verification failed'
+ if [[ $check_mode == approval-request ]]; then
+  printf '%s\n' "$verified"
+ else
+  [[ $verified == "$target" ]] || die 'Unexpected Auditor verification result'
+  if [[ $check_mode == accept-proposal ]]; then
+   printf 'Administrator approval recorded without deployment: %s\n' "$verified"
+  else
+   printf 'Verified Git target only: %s\n' "$verified"
+  fi
+ fi
  exit 0
 fi
 root=$(pwd -P)

@@ -490,6 +490,7 @@ Start with the [step-by-step Installation Guide](Docs/Installation-Guide.md). It
 | Check prerequisites | bash install.sh --check-only |
 | Fresh installation | bash install.sh --ref REVIEWED_REF |
 | [Check an Auditor proposal](Docs/Installation-Guide.md#check-an-auditor-proposal-without-deploying) | bash update.sh --verify-proposal BASE_SHA APPROVED_SHA ORIGIN_BRANCH ABSOLUTE_VERIFIER_PATH |
+| [Signed administrator review](Docs/Installation-Guide.md#record-a-signed-administrator-decision) | `--approval-request` and `--accept-proposal` record a decision only. Requires the approval-aware Auditor. |
 | Update and pre-update backup | bash update.sh REVIEWED_REF /absolute/private/backup-directory |
 | Verify backup | bash installer/verify-backup.sh BACKUP_DIRECTORY |
 | Encrypt backup | bash installer/encrypt-backup.sh BACKUP_DIRECTORY AGE_RECIPIENT ABSOLUTE_OUTPUT_FILE |

@@ -119,6 +119,25 @@ The check takes the updater lock, rejects a dirty tree or file maintenance marke
 
 This is a Git check only. It cannot authenticate approval, verify active recovery holds or authorize deployment. It releases the lock on exit. The ordinary two-argument updater remains a separate interactive operation. Never chain the two commands or automate the confirmation prompt. Automated promotion requires independent admission checks and revalidation under the deployment lock.
 
+### Record a signed administrator decision
+
+For an isolated acceptance installation, use the [approval-aware Auditor helper and policy](https://github.com/YusainiU/Laravel-Security-Auditor/blob/0ee1896c233b2c6b031e1adc9266e94ccfa50350/docs/update-proposals.md#signed-administrator-review-on-an-existing-server). The updater pins this helper by digest. The earlier helper remains valid only for the Git check. Signed review requires an installed Auditor supporting `security:deployment-lock --check-admission`. The current rc.5 installation lacks that command option. Do not edit vendor files to enable it.
+
+Use the protected deployment account, a unique installation identifier and an independently verified administrator key. Store the request privately outside the application. From a clean checkout, supply the deployed base, proposed full commit ID, already fetched origin branch and absolute path to the pinned helper.
+
+```bash
+umask 077
+bash update.sh --approval-request "$BASE_SHA" "$CANDIDATE_SHA" "$REVIEW_BRANCH" "$VERIFIER" > "$REQUEST"
+```
+
+On the administrator workstation, review the target, time, full revision pair and diff. Sign the exact request with the separate administrator key as documented in the linked policy. Return the original request and adjacent `.sig` file. Within 15 minutes of issuance, use the absolute path of the original request.
+
+```bash
+bash update.sh --accept-proposal "$BASE_SHA" "$CANDIDATE_SHA" "$REVIEW_BRANCH" "$VERIFIER" "$REQUEST"
+```
+
+Both modes check the Git target and application preflight under the updater lock. A hold, maintenance marker, unavailable preflight or incompatible helper blocks processing. Acceptance records the signed decision once in the private Git policy directory and exits. Preserve the receipt even after failure. These modes never start the deployment path, authorize a migration or clear recovery evidence. Keep production remediation disabled.
+
 ## 9. If something fails
 
 The installer retains partial files and database objects. Do not rerun against a partially migrated database or delete existing data. The updater attempts to restore access on early backup failure; after checkout begins it leaves maintenance mode where possible. Keep writers stopped, inspect the reported phase and backup, and consult the recovery guide. Never blindly rerun, regenerate APP_KEY, run migrate:fresh or roll back code after database changes. See [FAQ](Installer-FAQ.md).

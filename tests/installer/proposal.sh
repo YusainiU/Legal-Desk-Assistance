@@ -51,6 +51,38 @@ fi
 verify(){ bash update.sh --verify-proposal "$base" "$candidate" review "$helper"; }
 verify > "$tmp/output"
 grep -Fxq "Verified Git target only: $candidate" "$tmp/output"
+if [[ $(stat -c %s "$helper") == 7037 ]]; then
+    policy=.git/security-auditor
+    mkdir -m 700 "$policy"
+    echo legal-desk-test > "$policy/target"
+    ssh-keygen -q -t ed25519 -N '' -f "$tmp/admin"
+    printf 'administrator %s\n' "$(cat "$tmp/admin.pub")" > "$policy/allowed_signers"
+    args=("$base" "$candidate" review "$helper")
+    cat > "$tmp/bin/php" <<'STUB'
+#!/usr/bin/env bash
+[[ $* == 'artisan security:deployment-lock --check-admission --no-ansi --no-interaction' ]] || exit 99
+cat ../preflight
+STUB
+    echo 'Deployment lock available' > "$tmp/preflight"
+    if bash update.sh --approval-request "${args[@]}" 2>/dev/null; then exit 1; fi
+    echo auditor-preflight-clear-v1 > "$tmp/preflight"
+    bash update.sh --approval-request "${args[@]}" > "$tmp/request"
+    grep -Fxq "candidate=$candidate" "$tmp/request"
+    grep -Fxq 'target=legal-desk-test' "$tmp/request"
+    if bash update.sh --accept-proposal "${args[@]}" "$tmp/request" 2>/dev/null; then exit 1; fi
+    ssh-keygen -q -Y sign -f "$tmp/admin" -n security-auditor-update-v1 "$tmp/request"
+    mv "$tmp/preflight" "$tmp/hold"
+    if bash update.sh --accept-proposal "${args[@]}" "$tmp/request" 2>/dev/null; then exit 1; fi
+    [[ -z $(find "$policy" -name 'accepted-*') ]]
+    mv "$tmp/hold" "$tmp/preflight"
+    bash update.sh --accept-proposal "${args[@]}" "$tmp/request" > "$tmp/result"
+    grep -Fxq "Administrator approval recorded without deployment: $candidate" "$tmp/result"
+    if bash update.sh --accept-proposal "${args[@]}" "$tmp/request" 2>/dev/null; then exit 1; fi
+    cmp "$tmp/request" "$policy"/accepted-*/request
+    echo 'PASS signed request and one-time acceptance through update.sh'
+else
+    if bash update.sh --approval-request "$base" "$candidate" review "$helper" 2>/dev/null; then exit 1; fi
+fi
 reject "$base" "$candidate" other "$helper"
 reject "$candidate" "$candidate" review "$helper"
 reject "$base" "$candidate" 'review~1' "$helper"
