@@ -1,6 +1,5 @@
 <?php
 
-use Illuminate\Foundation\Http\MaintenanceModeBypassCookie;
 use Simplydigital\SecurityAuditor\Models\Remediation;
 use Simplydigital\SecurityAuditor\Reporting\{AuditorPackageGuard, DeploymentLock, LiveRecoveryState, MaintenanceIdentity, OrchestrationRepository, WorkerPermissions};
 
@@ -12,35 +11,7 @@ function ensure(bool $condition): void
     }
 }
 
-function health(?string $secret): void
-{
-    require __DIR__.'/verify-assets.php';
-    $url = rtrim(config('app.url'), '/');
-    ensure((bool) preg_match('~^http://127[.]0[.]0[.]1:[0-9]{1,5}$~D', $url));
-    $get = static function (string $path) use ($url, $secret): string {
-        $curl = curl_init($url.$path);
-        curl_setopt_array($curl, [
-            CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_PROXY => '',
-            CURLOPT_HTTPHEADER => [$path === '/up' ? 'Accept: application/json' : 'Accept: */*'],
-        ]);
-        if ($secret !== null) {
-            curl_setopt($curl, CURLOPT_COOKIE, 'laravel_maintenance='.rawurlencode(MaintenanceModeBypassCookie::create($secret)->getValue()));
-        }
-        $body = curl_exec($curl);
-        ensure(curl_getinfo($curl, CURLINFO_RESPONSE_CODE) === 200 && is_string($body) && $body !== '');
-        return $body;
-    };
-    ensure((json_decode($get('/up'), true)['status'] ?? '') === 'up');
-    ensure(str_contains($get('/'), '/build/'.$manifest['resources/css/app.css']['file']));
-    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($build, FilesystemIterator::SKIP_DOTS)) as $asset) {
-        ensure(!$asset->isLink() && $asset->isFile());
-        if ($asset->getPathname() === $build.'/manifest.json') {
-            continue;
-        }
-        $path = substr($asset->getPathname(), strlen($build));
-        ensure(hash_file('sha256', $asset->getPathname()) === hash('sha256', $get('/build'.$path)));
-    }
-}
+require __DIR__.'/deployment-health.php';
 
 try {
     require 'vendor/autoload.php';
@@ -61,7 +32,7 @@ try {
     if (in_array($action, ['baseline', 'candidate', 'enter'], true)) {
         ensure(!$app->isDownForMaintenance() && !file_exists($down));
         if ($action === 'baseline') {
-            health(null);
+            health(config('app.url'), null);
         } elseif ($action === 'candidate') {
             AuditorPackageGuard::assertUnchanged(AuditorPackageGuard::entry('composer.lock'), $argv[2]);
         } else {
@@ -75,7 +46,7 @@ try {
     } else {
         ensure($app->isDownForMaintenance() && MaintenanceIdentity::matches($down, $argv[2]));
         if ($action === 'health') {
-            health($app->maintenanceMode()->data()['secret']);
+            health(config('app.url'), $app->maintenanceMode()->data()['secret']);
         } elseif ($action === 'release') {
             ensure(unlink($down) && !$app->isDownForMaintenance());
         } else {
