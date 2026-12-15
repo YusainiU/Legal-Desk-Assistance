@@ -19,12 +19,74 @@ verify_revision(){
  done
 }
 
+# Compare the complete validated output with the protected CI record.
+verify_ci_assets(){
+ local root=$1 verifier="$PWD/installer/verify-assets.php" record=".git/security-auditor/assets-$candidate.sha256"
+ [[ -f $record && ! -L $record && -O $record && $(stat -c %a "$record") == 600 ]] || return 1
+ (
+  export LC_ALL=C
+  cd "$root" || exit 1
+  env -i "PATH=$PATH" php "$verifier" --deployment || exit 1
+  sha256sum public/build/manifest.json public/build/assets/*
+ ) | cmp -s "$record" -
+}
+
+# A failed rename may leave a gap. Record both directory identities before
+# checkout so even an abrupt stop leaves evidence for offline reconciliation.
+record_trees(){
+ local part
+ for part in vendor public/build bootstrap/cache; do
+  [[ -d $part && ! -L $part && -d $operation/stage/$part && ! -L $operation/stage/$part ]] || return 1
+  stat -c '%d:%i %n' "$part" "$operation/stage/$part" || return 1
+ done > "$operation/trees"
+}
+
+tree_id(){
+ if [[ -L $1 ]]; then return 1
+ elif [[ -d $1 ]]; then stat -c '%d:%i' "$1"
+ elif [[ ! -e $1 ]]; then echo absent
+ else return 1
+ fi
+}
+
+promote_trees(){
+ local part
+ git checkout -q --detach "$candidate"
+ phase=promoting
+ for part in vendor public/build bootstrap/cache; do
+  mv -T "$part" "$operation/previous/${part##*/}"
+  mv -T "$operation/stage/$part" "$part"
+ done
+ verify_revision "$candidate"
+}
+
 recover_dependencies(){
- # Fail closed if maintenance, admission or the deployed revision changed.
+ local part previous live staged saved old new path
+ local -a moved=() replaced=()
+ # A missing runtime or changed hold blocks unattended recovery.
  deployment_guard owned "$ownership"
  verify_revision "$candidate"
+ # Validate the entire layout before moving any evidence.
  for part in vendor public/build bootstrap/cache; do
+  previous="$operation/previous/${part##*/}"
+  read -r old path && [[ $path == "$part" ]] || return 1
+  read -r new path && [[ $path == "$operation/stage/$part" ]] || return 1
+  live=$(tree_id "$part") || return 1
+  staged=$(tree_id "$operation/stage/$part") || return 1
+  saved=$(tree_id "$previous") || return 1
+  [[ ! -e $operation/failed/${part##*/} && ! -L $operation/failed/${part##*/} ]] || return 1
+  case "$live $staged $saved" in
+   "$old $new absent") continue ;;
+   "absent $new $old") ;;
+   "$new absent $old") replaced+=("$part") ;;
+   *) return 1 ;;
+  esac
+  moved+=("$part")
+ done < "$operation/trees"
+ for part in "${replaced[@]}"; do
   mv -T "$part" "$operation/failed/${part##*/}"
+ done
+ for part in "${moved[@]}"; do
   mv -T "$operation/previous/${part##*/}" "$part"
  done
  git checkout -q --detach "$base"
@@ -40,7 +102,7 @@ deployment_failure(){
  trap - EXIT INT TERM
  if ((rc)); then
   echo "Deployment failed. Preserve $operation and keep writers paused." >&2
-  if [[ $phase == promoted ]]; then recover_dependencies; fi
+  if [[ $phase == promoting ]]; then recover_dependencies; fi
  fi
  exit "$rc"
 }
@@ -93,7 +155,6 @@ deploy_dependencies(){
   "${clean[@]}" composer --no-plugins --no-scripts check-platform-reqs --no-dev
   "${clean[@]}" npm ci --ignore-scripts --no-audit
   build_assets
-  "${clean[@]}" php installer/verify-assets.php --deployment
  ) 8>&- 9>&-
  for part in vendor public/build bootstrap/cache; do
   [[ -d $part && ! -L $part && $(stat -c %d "$part") == "$(stat -c %d "$operation")" ]] || die 'Unsafe deployment layout'
@@ -102,6 +163,8 @@ deploy_dependencies(){
  for part in composer.json composer.lock package.json package-lock.json; do
   git cat-file blob "$candidate:$part" | cmp -s - "$operation/stage/$part"
  done
+ verify_ci_assets "$operation/stage" || die 'Missing or mismatched CI asset record'
+ record_trees
  deployment_guard baseline
  resolved=$(git rev-parse --verify "refs/remotes/origin/$branch^{commit}")
  claimed=$(bash -s -- claim-deployment "$base" "$candidate" "$resolved" "$request" <<<"$verifier")
@@ -111,17 +174,12 @@ deploy_dependencies(){
  echo "$ownership" > "$operation/maintenance"
  echo PROMOTING > "$operation/status"
  deployment_guard owned "$ownership"
- git checkout -q --detach "$candidate"
- for part in vendor public/build bootstrap/cache; do
-  mv -T "$part" "$operation/previous/${part##*/}"
-  mv -T "$operation/stage/$part" "$part"
- done
- phase=promoted
- verify_revision "$candidate"
+ promote_trees
  deployment_guard owned "$ownership"
  php artisan security:audit --composer --npm --no-interaction --no-ansi > "$operation/audit"
  grep -Fxq 'COMPOSER: passed' "$operation/audit"
  grep -Fxq 'NPM: passed' "$operation/audit"
+ verify_ci_assets .
  deployment_guard health "$ownership"
  verify_revision "$candidate"
  phase=release

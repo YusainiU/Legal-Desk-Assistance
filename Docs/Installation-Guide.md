@@ -144,7 +144,19 @@ This development path is restricted to a newly provisioned disposable testing ap
 
 The signed deployment build needs a Linux host with unprivileged user namespaces, a trusted Node installation, npm with a `bin/npm-cli.js` entry point and `/usr/bin/bwrap` (tested with Bubblewrap 0.9.0). Run `bash tests/installer/build-isolation.sh` as the deployment account in the disposable environment first. If that check fails, stop and review the host. Do not weaken host policy or run as root. The ordinary installer and manual updater are unchanged.
 
-Complete the isolated build and application tests first. Stop ordinary traffic, workers, scheduled tasks and all other writers. Leave only the dedicated health listener. In the clean fixture with the policy above, prepare a separate execution request.
+Complete the isolated build and application tests first. In the clean CI checkout of the exact candidate, generate a complete asset record outside the tree. Use an absolute output filename.
+
+```bash
+set -euo pipefail
+export LC_ALL=C
+test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+php installer/verify-assets.php --deployment
+sha256sum public/build/manifest.json public/build/assets/* > "$CI_RECORD"
+```
+
+The deployment account must verify the artifact origin and candidate against the protected CI run. Copy that record as a new regular file at `.git/security-auditor/assets-$CANDIDATE_SHA.sha256` with mode 0600 before requesting a deployment signature. Protect it with the signer policy. The signature binds the Git revisions. The separate CI record relies on trusted transfer and storage. The updater compares all validated paths and bytes before consuming approval and again after promotion. Missing or different output blocks success.
+
+Stop ordinary traffic, workers, scheduled tasks and all other writers. Leave only the dedicated health listener. In the clean fixture with the policy above, prepare a separate execution request.
 
 ```bash
 umask 077
@@ -159,7 +171,9 @@ bash update.sh --deploy-proposal "$BASE_SHA" "$CANDIDATE_SHA" "$REVIEW_BRANCH" "
 
 The job stages Composer and npm installs and a Vite build in a private directory, rechecks approval and admission, then replaces the locked dependencies and built assets under maintenance. It runs no migrations. It checks both fresh audits, health, the welcome page and served asset bytes. The previous vendor, build and bootstrap cache directories remain under the printed private operation directory. Keep that directory, approvals and receipts confidential. Before resuming writers, compare both complete Vite trees with `bash tests/installer/compare-build.sh "$CI_ROOT" "$DEPLOYED_ROOT"` using the exact reviewed revision in both checkouts. Investigate any difference.
 
-If post-promotion verification fails, the updater attempts to restore those directories and the previous revision under its own maintenance marker. A restored deployment still returns failure. Partial moves, changed ownership, recovery holds or uncertain results require manual review. Preserve all evidence and keep ordinary traffic and workers stopped. Never remove a lock, maintenance file or approval receipt to retry. Production execution remains unsupported.
+If a move or post-promotion check fails, the updater attempts recovery only with a working guard, matching ownership, clear admission and the expected candidate revision. It checks each directory against the device and inode pairs in `trees` before moving anything back. A restored deployment still returns failure. The identities establish directory continuity only. Check the restored content against the protected baseline before resuming writers.
+
+A hard stop cannot run the exit handler. Missing `vendor` or `bootstrap/cache` can prevent the guard from booting. Both gaps left maintenance in place in a disposable Laravel 13.47.0 rehearsal. Keep the host isolated. Under exclusive coordination, reconcile the receipt, revisions, maintenance identity, status and all three tree pairs with the private operation directory. For each pair, locate the original in place or under `previous` and the replacement under `stage`, in place or under `failed`. If either identity is missing, duplicated or unexpected, stop. Retain the failed state and use an independently verified backup in a separate disposable restore. Require operator review of the original revision, checksums, holds, maintenance ownership, application and asset health before any return to service. Preserve all evidence and keep ordinary traffic and workers stopped. Never remove a lock, maintenance file or approval receipt to retry. Production execution remains unsupported.
 
 Composer and npm still download packages as the fixture account with plugins and install scripts disabled. The updater runs the Vite build offline inside Bubblewrap with read-only project files and private temporary storage. Only `public/build` persists. The signed path accepts the manifest and listed CSS, JavaScript and WOFF2 assets only. Missing isolation or unexpected files stop preparation before the approval claim. Review the dependency changes and compare the build with CI. This isolation does not authenticate asset content or constrain PHP code after promotion.
 

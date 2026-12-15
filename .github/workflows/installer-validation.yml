@@ -37,6 +37,8 @@ jobs:
         run: shellcheck -S warning -s bash -x install.sh update.sh restore.sh installer/*.sh tests/installer/*.sh
       - name: Installer and updater smoke tests
         run: bash tests/installer/smoke.sh
+      - name: Signed promotion and CI asset checks
+        run: bash tests/installer/promotion.sh
       - name: Recovery safeguard and environment tests
         run: bash tests/installer/recovery.sh
 
