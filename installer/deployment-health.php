@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\DeploymentRuntime;
 use Illuminate\Foundation\Http\MaintenanceModeBypassCookie;
 
 function health(string $url, ?string $secret): void
@@ -14,13 +15,28 @@ function health(string $url, ?string $secret): void
         ensure(curl_setopt_array($curl, [
             CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_PROXY => '',
-            CURLOPT_HTTPHEADER => [$path === '/up' ? 'Accept: application/json' : 'Accept: */*'],
         ]));
+        if ($path === '/up') {
+            $challenge = bin2hex(random_bytes(32));
+            $proofs = [];
+            ensure(curl_setopt_array($curl, [
+                CURLOPT_HTTPHEADER => ['Accept: application/json', 'Cache-Control: no-cache', 'X-Deployment-Challenge: '.$challenge],
+                CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$proofs): int {
+                    if (stripos($line, 'X-Deployment-Runtime:') === 0) {
+                        $proofs[] = trim(substr($line, strlen('X-Deployment-Runtime:')));
+                    }
+                    return strlen($line);
+                },
+            ]));
+        }
         if ($secret !== null) {
             ensure(curl_setopt($curl, CURLOPT_COOKIE, 'laravel_maintenance='.rawurlencode(MaintenanceModeBypassCookie::create($secret)->getValue())));
         }
         $body = curl_exec($curl);
         ensure(curl_getinfo($curl, CURLINFO_RESPONSE_CODE) === 200 && is_string($body) && $body !== '');
+        if ($path === '/up') {
+            ensure($proofs === [DeploymentRuntime::expected(getcwd(), $challenge)]);
+        }
         return $body;
     };
     ensure((json_decode($get('/up'), true)['status'] ?? '') === 'up');

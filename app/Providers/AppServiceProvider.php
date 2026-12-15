@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Support\DeploymentRuntime;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,6 +21,17 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Only the dedicated, uncached disposable PHP listener can answer a probe.
+        if ($this->app->environment('testing') && PHP_SAPI === 'cli-server' && ! ini_get('opcache.enable')) {
+            $this->app['events']->listen(RequestHandled::class, static function (RequestHandled $event): void {
+                $challenge = $event->request->header('X-Deployment-Challenge');
+                if ($event->request->is('up') && is_string($challenge) && preg_match('/^[a-f0-9]{64}$/D', $challenge)) {
+                    $event->response->headers->set('Cache-Control', 'private, no-store');
+                    $event->response->headers->set('X-Deployment-Runtime', DeploymentRuntime::loaded($challenge));
+                }
+            });
+        }
+
         Auth::provider('active-users', function (Application $app, array $config): EloquentUserProvider {
             return (new EloquentUserProvider($app['hash'], $config['model']))
                 ->withQuery(fn (Builder $query) => $query->where('has_access', true)

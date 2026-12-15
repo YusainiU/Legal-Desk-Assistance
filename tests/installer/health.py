@@ -1,4 +1,5 @@
 """Exercise the updater's health checks using a private, temporary TLS listener."""
+import hashlib
 import json
 import ssl
 import subprocess
@@ -10,6 +11,7 @@ from pathlib import Path
 helper = Path(__file__).resolve().parents[2] / 'installer/deployment-health.php'
 probe = """
 function ensure(bool $ok): void { if (!$ok) throw new RuntimeException(); }
+require dirname($argv[1], 2).'/app/Support/DeploymentRuntime.php';
 require $argv[1];
 try { health($argv[2], null); } catch (RuntimeException) { exit(1); }
 """
@@ -28,6 +30,16 @@ class Listener(BaseHTTPRequestHandler):
         route = self.path.removeprefix('/desk')
         data = pages.get(route)
         self.send_response(200 if data else 404)
+        if route in ('/up', '/healthy') and not pages.get('missing'):
+            challenge = self.headers['X-Deployment-Challenge']
+            fields = [challenge, str(root), '13.0.0', {'laravel/framework': ['v13.0.0', 'abc']},
+                      hashlib.sha256(lock).hexdigest(), hashlib.sha256(b'{}').hexdigest()]
+            if pages.get('stale'):
+                fields[3]['laravel/framework'][1] = 'old'
+            raw = json.dumps(fields, separators=(',', ':')).replace('/', '\\/')
+            proof = hashlib.sha256(raw.encode()).hexdigest()
+            self.send_header('X-Deployment-Runtime', pages.get('replay', proof))
+            pages['last'] = proof
         self.end_headers()
         if data:
             self.wfile.write(data)
@@ -42,6 +54,10 @@ def check(url, expected, trusted=True):
 
 with tempfile.TemporaryDirectory() as temp, HTTPServer(('127.0.0.1', 0), Listener) as server:
     root = Path(temp)
+    lock = json.dumps({'packages': [{'name': 'laravel/framework', 'version': 'v13.0.0',
+                                     'source': {'reference': 'abc'}}]}).encode()
+    (root / 'composer.lock').write_bytes(lock)
+    (root / 'package-lock.json').write_bytes(b'{}')
     build = root / 'public/build'
     (build / 'assets').mkdir(parents=True)
     manifest = {}
@@ -64,6 +80,14 @@ with tempfile.TemporaryDirectory() as temp, HTTPServer(('127.0.0.1', 0), Listene
     url = origin + '/desk'
     pages['/'] = f'<link href="{url}/build/assets/app.css" rel="stylesheet">'.encode()
     check(url + '/', 0)
+    for mode in ('replay', 'missing', 'stale'):
+        pages[mode] = pages['last']
+        check(url, 1)
+        del pages[mode]
+    (root / 'package-lock.json').write_bytes(b'{"new":true}')
+    check(url, 1)
+    (root / 'package-lock.json').write_bytes(b'{}')
+    check(url, 0)
     check(url, 1, trusted=False)
     pages['/healthy'] = pages['/up']
     pages['redirect'] = True
@@ -76,4 +100,4 @@ with tempfile.TemporaryDirectory() as temp, HTTPServer(('127.0.0.1', 0), Listene
     pages['/build/assets/app.js'] = b'stale'
     check(url, 1)
     server.shutdown()
-print('PASS TLS trust, subpath, redirect refusal, stylesheet URL and served asset bytes')
+print('PASS runtime freshness, replay refusal, lock drift, TLS trust, subpath, redirect refusal, stylesheet URL and served asset bytes')
