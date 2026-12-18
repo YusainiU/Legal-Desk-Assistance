@@ -4,6 +4,7 @@ set -Eeuo pipefail
 umask 077
 export LC_ALL=C
 cd "$(dirname "$0")/../.."
+root=$PWD
 source installer/deploy-dependencies.sh
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -18,6 +19,7 @@ git add composer.json composer.lock package.json package-lock.json
 git commit -qm baseline
 base=$(git rev-parse HEAD)
 echo '{"changed":true}' > composer.lock
+echo '{"changed":true}' > package-lock.json
 git commit -qam candidate
 candidate=$(git rev-parse HEAD)
 mkdir -p .git/security-auditor ci/public/build/assets
@@ -75,6 +77,7 @@ for stop in 0 1 2 3 4 5 6 changed held; do
   1|5|changed|held)
    [[ -f down && ! -e $operation/released && -d $operation/previous/vendor && $(git rev-parse HEAD) == "$candidate" ]]
    mv down "$operation/held"
+   if [[ $stop == held ]]; then mv hold "$operation/guard-hold"; fi
    ;;
   *)
    [[ $rc == 77 && -f $operation/released && $(cat "$operation/status") == RESTORED && $(git rev-parse HEAD) == "$base" ]]
@@ -86,3 +89,86 @@ for stop in 0 1 2 3 4 5 6 changed held; do
  done
 done
 echo 'PASS promotion boundaries, missing vendor or cache, unexpected identity and admission hold'
+
+(
+ operation="$tmp/readable-lockfiles"
+ mkdir -p "$operation"/{stage,previous,failed}
+ git checkout -q --detach "$base"
+ for part in vendor public/build bootstrap/cache; do
+  mkdir -p "$part" "$operation/stage/$part"
+ done
+ record_trees
+ touch down
+ promote_trees
+ [[ $(stat -c %a composer.lock) == 644 && $(stat -c %a package-lock.json) == 644 ]]
+ recover_dependencies
+ [[ $(stat -c %a composer.lock) == 644 && $(stat -c %a package-lock.json) == 644 ]]
+ [[ $(cat "$operation/status") == RESTORED ]]
+ for part in vendor public/build bootstrap/cache; do
+  mv "$part" "$operation/restored-${part##*/}"
+ done
+)
+echo 'PASS promoted and restored lockfiles remain readable with a private updater umask'
+
+(
+ mkdir -p bootstrap/cache
+ touch bootstrap/cache/{packages,services,config}.php
+ publish_runtime_manifests
+ [[ $(stat -c %a bootstrap/cache/packages.php) == 644 ]]
+ [[ $(stat -c %a bootstrap/cache/services.php) == 644 ]]
+ [[ $(stat -c %a bootstrap/cache/config.php) == 600 ]]
+ mv bootstrap/cache/packages.php bootstrap/cache/retained-packages.php
+ ln -s config.php bootstrap/cache/packages.php
+ if publish_runtime_manifests; then exit 1; fi
+ mv bootstrap/cache/packages.php bootstrap/cache/rejected-link
+ ln bootstrap/cache/config.php bootstrap/cache/packages.php
+ if publish_runtime_manifests; then exit 1; fi
+ [[ $(stat -c %a bootstrap/cache/config.php) == 600 ]]
+)
+echo 'PASS only regular generated runtime manifests become readable'
+
+if printf 'yes\n' | bash "$root/update.sh" --deploy-confirmed-proposal "$base" "$candidate" review /unused > "$tmp/nonterminal" 2>&1; then
+ exit 1
+fi
+grep -Fq 'Confirmation requires an authenticated deployment terminal' "$tmp/nonterminal"
+
+cd "$tmp"
+git checkout -q --detach "$base"
+git update-ref refs/remotes/origin/review "$candidate"
+chmod 700 .git/security-auditor
+printf 'test-installation\n' > .git/security-auditor/target
+operation="$tmp/confirm"
+mkdir -p "$operation/stage"
+cp -R ci/public "$operation/stage/"
+printf 'js\n' > "$operation/stage/public/build/assets/app.js"
+export root base candidate operation
+cat > "$tmp/confirm.sh" <<'BASH'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+source "$root/installer/deploy-dependencies.sh"
+die(){ printf '%s\n' "$*" >&2; exit 1; }
+deployment_guard(){
+ [[ $1 == baseline && ! -e $operation/hold ]] || die 'Fixture admission held'
+}
+verifier='[[ $1 == verify-target && $(git rev-parse HEAD) == "$2" && $3 == "$4" ]] || exit 1; echo "$3"'
+confirm_dependency_deployment review "$verifier"
+BASH
+if printf 'no\n' | script -qec "bash '$tmp/confirm.sh'" /dev/null > "$tmp/declined"; then exit 1; fi
+grep -Fq 'Dependency deployment cancelled' "$tmp/declined"
+[[ ! -e $operation/confirmation ]]
+git update-ref refs/remotes/origin/review "$base"
+if printf 'yes\n' | script -qec "bash '$tmp/confirm.sh'" /dev/null > "$tmp/stale"; then exit 1; fi
+[[ ! -e $operation/confirmation ]]
+git update-ref refs/remotes/origin/review "$candidate"
+touch "$operation/hold"
+if printf 'yes\n' | script -qec "bash '$tmp/confirm.sh'" /dev/null > "$tmp/held"; then exit 1; fi
+grep -Fq 'Fixture admission held' "$tmp/held"
+[[ ! -e $operation/confirmation ]]
+mv "$operation/hold" "$operation/checked-hold"
+printf 'yes\n' | script -qec "bash '$tmp/confirm.sh'" /dev/null > "$tmp/confirmed"
+grep -Fxq "candidate=$candidate" "$operation/confirmation"
+grep -Fxq 'installation=test-installation' "$operation/confirmation"
+grep -Fxq "account=$(id -un)" "$operation/confirmation"
+[[ $(git rev-parse HEAD) == "$base" ]]
+echo 'PASS terminal confirmation, non-terminal refusal, cancellation, changed review branch and admission refusal'

@@ -6,16 +6,20 @@ die(){ printf '%s\n' "$*" >&2; exit 1; }
 [[ $(id -u) != 0 ]] || die 'Run as deployment user, not root.'
 check_mode=
 case ${1:-} in
- --verify-proposal) check_mode=verify-target ;;
- --approval-request) check_mode=approval-request ;;
- --accept-proposal) check_mode=accept-proposal ;;
- --deployment-request) check_mode=deployment-request ;;
- --deploy-proposal) check_mode=check-deployment ;;
+ --verify-proposal) check_mode='verify-target' ;;
+ --approval-request) check_mode='approval-request' ;;
+ --accept-proposal) check_mode='accept-proposal' ;;
+ --deployment-request) check_mode='deployment-request' ;;
+ --deploy-proposal) check_mode='check-deployment' ;;
+ --deploy-confirmed-proposal) check_mode='confirm-deployment' ;;
 esac
 if [[ $check_mode == accept-proposal || $check_mode == check-deployment ]]; then
  [[ $# == 6 ]] || die 'Expected BASE_SHA CANDIDATE_SHA ORIGIN_BRANCH ABSOLUTE_VERIFIER_PATH ABSOLUTE_REQUEST_PATH'
 elif [[ -n $check_mode ]]; then
  [[ $# == 5 ]] || die 'Expected BASE_SHA CANDIDATE_SHA ORIGIN_BRANCH ABSOLUTE_VERIFIER_PATH'
+ if [[ $check_mode == confirm-deployment ]]; then
+  [[ -t 0 && -t 1 ]] || die 'Confirmation requires an authenticated deployment terminal'
+ fi
 else
  [[ $# == 2 ]] || die 'Usage: bash update.sh REVIEWED_REF ABSOLUTE_BACKUP_DIRECTORY'
 fi
@@ -66,14 +70,16 @@ if [[ -n $check_mode ]]; then
    die 'Application deployment preflight blocked or unavailable'
   [[ $preflight == auditor-preflight-clear-v1 ]] || die 'Unexpected deployment preflight result'
  fi
- args=("$check_mode" "$2" "$3" "$target")
+ verifier_mode=$check_mode
+ if [[ $check_mode == confirm-deployment ]]; then verifier_mode='verify-target'; fi
+ args=("$verifier_mode" "$2" "$3" "$target")
  if [[ $check_mode == accept-proposal || $check_mode == check-deployment ]]; then args+=("$6"); fi
  verified=$(bash -s -- "${args[@]}" <<<"$verifier") || die 'Auditor verification failed'
- if [[ $check_mode == check-deployment ]]; then
+ if [[ $check_mode == check-deployment || $check_mode == confirm-deployment ]]; then
   [[ $verified == "$target" ]] || die 'Unexpected Auditor verification result'
   # Keep the updater lock open until promotion or recovery finishes.
   source installer/deploy-dependencies.sh
-  deploy_dependencies "$2" "$3" "$4" "$6" "$verifier"
+  deploy_dependencies "$2" "$3" "$4" "$verifier" "$check_mode" "${6:-}"
  elif [[ $check_mode == approval-request || $check_mode == deployment-request ]]; then
   printf '%s\n' "$verified"
  else

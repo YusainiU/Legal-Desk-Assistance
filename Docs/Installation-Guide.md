@@ -185,6 +185,22 @@ A hard stop cannot run the exit handler. Missing `vendor` or `bootstrap/cache` c
 
 Composer and npm still download packages as the fixture account with plugins and install scripts disabled. The updater runs the Vite build offline inside Bubblewrap with read-only project files and private temporary storage. Only `public/build` persists. The signed path accepts the manifest and listed CSS, JavaScript and WOFF2 assets only. Missing isolation or unexpected files stop preparation before the approval claim. Review the dependency changes and compare the build with CI. This isolation does not authenticate asset content or constrain PHP code after promotion.
 
+### Confirm a dependency deployment from your terminal
+
+On an approved disposable installation, a solo operator can use their authenticated deployment account and confirm the update once in its terminal. Use a deployment account whose terminal access is restricted to the operator. Keep the web identity and unattended build jobs out of that account and its protected installation policy. The terminal carries the account's authority.
+
+Use the same disposable prerequisites, protected helper, isolated build, reviewed lock diff and protected CI asset record described above. The deployment account must own `.git/security-auditor` with mode 0700 and its `target` file with mode 0600. The target file identifies the exact installation in the prompt. Run this from the approved fixture with the full base and candidate commits and an already fetched review branch:
+
+```bash
+bash update.sh --deploy-confirmed-proposal "$BASE_SHA" "$CANDIDATE_SHA" "$REVIEW_BRANCH" "$HELPER"
+```
+
+The updater stages and checks the candidate, then shows the installation and both commits. Type `yes` only after reviewing the exact update, testing the recovery plan and pausing all writers. The updater waits up to five minutes. It verifies the Git target, CI asset record and admission again, records the confirmation in the private operation directory, and proceeds through the same health checks and recovery path. Each run needs its own confirmation. Keep the confirmation and operation evidence private.
+
+This mode is restricted to the disposable testing environment and its loopback health route. Production remains audit-only.
+
+For the disposable PHP-FPM variant, use a dedicated pool with OPcache disabled and a private HTTPS listener on `127.0.0.1`. Set the FastCGI server parameter `LEGAL_DESK_DISPOSABLE_PROBE` to `1` for the health route on that listener. Pass the actual TLS state and peer address to PHP using `HTTPS=on` and `REMOTE_ADDR`. Keep the parameter out of shared routes and derive it from server configuration. The deployment and web accounts need read access to the published lockfiles. Keep deployment policy and backup paths private.
+
 ### Verify frontend assets
 
 Installation, update and recovery check the Vite manifest and its referenced files after building. To repeat the check from the application root, run `php installer/verify-assets.php`. It must find the stylesheet and case summary entry points, every referenced chunk and nonempty readable assets within the build directory. Installation and update stop before migrations if this fails.

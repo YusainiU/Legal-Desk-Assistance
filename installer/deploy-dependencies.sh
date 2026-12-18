@@ -31,6 +31,16 @@ verify_ci_assets(){
  ) | cmp -s "$record" -
 }
 
+# Laravel creates these two generated manifests while bootstrapping after promotion.
+publish_runtime_manifests(){
+ local manifest
+ for manifest in bootstrap/cache/{packages,services}.php; do
+  if [[ ! -e $manifest && ! -L $manifest ]]; then continue; fi
+  [[ -f $manifest && ! -L $manifest && -O $manifest && $(stat -c %h "$manifest") == 1 ]] || return 1
+  chmod 644 -- "$manifest" || return 1
+ done
+}
+
 # A failed rename may leave a gap. Record both directory identities before
 # checkout so even an abrupt stop leaves evidence for offline reconciliation.
 record_trees(){
@@ -51,7 +61,8 @@ tree_id(){
 
 promote_trees(){
  local part
- git checkout -q --detach "$candidate"
+ # Lockfiles are published inputs. The web account needs read access for health.
+ (umask 022; git checkout -q --detach "$candidate")
  phase=promoting
  for part in vendor public/build bootstrap/cache; do
   mv -T "$part" "$operation/previous/${part##*/}"
@@ -89,7 +100,7 @@ recover_dependencies(){
  for part in "${moved[@]}"; do
   mv -T "$operation/previous/${part##*/}" "$part"
  done
- git checkout -q --detach "$base"
+ (umask 022; git checkout -q --detach "$base")
  verify_revision "$base"
  deployment_guard health "$ownership"
  deployment_guard release "$ownership"
@@ -123,10 +134,37 @@ build_assets(){
   --chdir /stage -- /tools/node /tools/npm-cli/bin/npm-cli.js run build --ignore-scripts </dev/null
 }
 
+confirm_dependency_deployment(){
+ local branch=$1 verifier=$2 policy=.git/security-auditor installation record digest answer resolved verified
+ [[ -t 0 && -t 1 ]] || die 'Confirmation requires an authenticated deployment terminal'
+ [[ -d $policy && ! -L $policy && -O $policy && $(stat -c %a "$policy") == 700 &&
+    -f $policy/target && ! -L $policy/target && -O $policy/target &&
+    $(stat -c %a "$policy/target") == 600 ]] || die 'Private installation policy required'
+ installation=$(cat "$policy/target")
+ [[ $installation =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || die 'Invalid installation ID'
+ record="$policy/assets-$candidate.sha256"
+ digest=$(sha256sum < "$record")
+ printf 'Installation: %s\nBase: %s\nCandidate: %s\n' "$installation" "$base" "$candidate"
+ git --no-pager diff --stat --no-ext-diff "$base" "$candidate" -- composer.lock package-lock.json
+ read -r -t 300 -p 'Deploy this reviewed update with all writers paused and recovery ready [yes/no]? ' answer ||
+  die 'Deployment confirmation absent or expired'
+ [[ $answer == yes ]] || die 'Dependency deployment cancelled'
+ resolved=$(git rev-parse --verify "refs/remotes/origin/$branch^{commit}")
+ verified=$(bash -s -- verify-target "$base" "$candidate" "$resolved" <<<"$verifier")
+ [[ $verified == "$candidate" && $(cat "$policy/target") == "$installation" &&
+    $(sha256sum < "$record") == "$digest" ]] || die 'Deployment scope changed after confirmation'
+ verify_revision "$base"
+ verify_ci_assets "$operation/stage" || die 'CI asset verification failed after confirmation'
+ deployment_guard baseline
+ # Bind the confirmation to this operation under both locks.
+ printf 'confirmed_at=%s\naccount=%s\ninstallation=%s\nbase=%s\ncandidate=%s\nci_record_sha256=%s\n' \
+  "$(date -u +%FT%TZ)" "$(id -un)" "$installation" "$base" "$candidate" "${digest%% *}" > "$operation/confirmation"
+}
+
 deploy_dependencies(){
  base=$1
  candidate=$2
- local branch=$3 request=$4 verifier=$5 lock=storage/app/security-auditor/deployment.lock
+ local branch=$3 verifier=$4 approval=$5 request=$6 lock=storage/app/security-auditor/deployment.lock
  local resolved claimed part
  [[ -f $lock && ! -L $lock && ! -e public/hot && ! -L public/hot ]] || die 'Missing lock or Vite development server present'
  exec 8<"$lock"
@@ -166,9 +204,15 @@ deploy_dependencies(){
  verify_ci_assets "$operation/stage" || die 'Missing or mismatched CI asset record'
  record_trees
  deployment_guard baseline
- resolved=$(git rev-parse --verify "refs/remotes/origin/$branch^{commit}")
- claimed=$(bash -s -- claim-deployment "$base" "$candidate" "$resolved" "$request" <<<"$verifier")
- [[ $claimed == "$candidate" ]] || die 'Unexpected deployment claim'
+ case $approval in
+  check-deployment)
+   resolved=$(git rev-parse --verify "refs/remotes/origin/$branch^{commit}")
+   claimed=$(bash -s -- claim-deployment "$base" "$candidate" "$resolved" "$request" <<<"$verifier")
+   [[ $claimed == "$candidate" ]] || die 'Unexpected deployment claim'
+   ;;
+  confirm-deployment) confirm_dependency_deployment "$branch" "$verifier" ;;
+  *) die 'Unsupported deployment approval' ;;
+ esac
  ownership=$(deployment_guard enter)
  [[ $ownership =~ ^[a-f0-9]{64}$ ]] || die 'Unverified maintenance identity'
  echo "$ownership" > "$operation/maintenance"
@@ -176,6 +220,7 @@ deploy_dependencies(){
  deployment_guard owned "$ownership"
  promote_trees
  deployment_guard owned "$ownership"
+ publish_runtime_manifests || die 'Unsafe generated Laravel runtime manifests'
  php artisan security:audit --composer --npm --no-interaction --no-ansi > "$operation/audit"
  grep -Fxq 'COMPOSER: passed' "$operation/audit"
  grep -Fxq 'NPM: passed' "$operation/audit"

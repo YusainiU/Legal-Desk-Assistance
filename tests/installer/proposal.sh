@@ -62,6 +62,10 @@ if [[ $(stat -c %s "$helper") != 4151 ]]; then
     args=("$base" "$candidate" review "$helper")
     cat > "$tmp/bin/php" <<'STUB'
 #!/usr/bin/env bash
+if [[ $* == 'installer/deployment-guard.php baseline' ]]; then
+    echo 'Fixture deployment guard refused' >&2
+    exit 99
+fi
 [[ $* == 'artisan security:deployment-lock --check-admission --no-ansi --no-interaction' ]] || exit 99
 cat ../preflight
 STUB
@@ -84,7 +88,11 @@ STUB
             flock -n 7
             if bash update.sh --deploy-proposal "${args[@]}" "$tmp/deploy" 2>"$tmp/error"; then exit 1; fi
             grep -q 'Application deployment lock occupied' "$tmp/error"
+            if script -qec "bash update.sh --deploy-confirmed-proposal $(printf '%q ' "${args[@]}")" /dev/null >"$tmp/terminal"; then exit 1; fi
+            grep -q 'Application deployment lock occupied' "$tmp/terminal"
         ) 7>>storage/app/security-auditor/deployment.lock
+        if script -qec "bash update.sh --deploy-confirmed-proposal $(printf '%q ' "${args[@]}")" /dev/null >"$tmp/terminal"; then exit 1; fi
+        grep -q 'Fixture deployment guard refused' "$tmp/terminal"
         if bash update.sh --deploy-proposal "${args[@]}" "$tmp/deploy" 2>"$tmp/error"; then exit 1; fi
         [[ -z $(find "$policy" -name 'accepted-*') && $(git rev-parse HEAD) == "$base" ]]
     fi

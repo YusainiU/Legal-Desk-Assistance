@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 helper = Path(__file__).resolve().parents[2] / 'installer/deployment-health.php'
+runtime = helper.parent.parent / 'app/Support/DeploymentRuntime.php'
 probe = """
 function ensure(bool $ok): void { if (!$ok) throw new RuntimeException(); }
 require dirname($argv[1], 2).'/app/Support/DeploymentRuntime.php';
@@ -101,3 +102,28 @@ with tempfile.TemporaryDirectory() as temp, HTTPServer(('127.0.0.1', 0), Listene
     check(url, 1)
     server.shutdown()
 print('PASS runtime freshness, replay refusal, lock drift, TLS trust, subpath, redirect refusal, stylesheet URL and served asset bytes')
+
+probe_policy = r"""
+require $argv[1];
+[$sapi, $opcache, $server] = json_decode($argv[2], true, 512, JSON_THROW_ON_ERROR);
+exit(App\Support\DeploymentRuntime::allowsProbe($sapi, $opcache, $server) ? 0 : 1);
+"""
+loopback = {'LEGAL_DESK_DISPOSABLE_PROBE': '1', 'REMOTE_ADDR': '127.0.0.1', 'HTTPS': 'on'}
+checks = [
+    ('cli-server', False, {}, 0),
+    ('cli-server', True, {}, 1),
+    ('fpm-fcgi', False, loopback, 0),
+    ('fpm-fcgi', True, loopback, 1),
+    ('fpm-fcgi', False, {**loopback, 'REMOTE_ADDR': '192.0.2.1'}, 1),
+    ('fpm-fcgi', False, {**loopback, 'HTTPS': ''}, 1),
+    ('fpm-fcgi', False, {**loopback, 'LEGAL_DESK_DISPOSABLE_PROBE': '0'}, 1),
+    ('fpm-fcgi', False, {'HTTP_LEGAL_DESK_DISPOSABLE_PROBE': '1',
+                        'REMOTE_ADDR': '127.0.0.1', 'HTTPS': 'on'}, 1),
+    ('cli', False, loopback, 1),
+]
+for sapi, opcache, server, expected in checks:
+    result = subprocess.run(['php', '-r', probe_policy, str(runtime), json.dumps([sapi, opcache, server])],
+                            timeout=5)
+    if result.returncode != expected:
+        raise RuntimeError(f'Unexpected disposable probe decision for {sapi}, {opcache}, {server}')
+print('PASS disposable PHP-FPM probe policy, HTTPS and loopback requirements, OPcache and header spoofing refusal')

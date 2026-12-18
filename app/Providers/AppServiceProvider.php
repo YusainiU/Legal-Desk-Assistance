@@ -21,11 +21,11 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // Only the dedicated, uncached disposable PHP listener can answer a probe.
-        if ($this->app->environment('testing') && PHP_SAPI === 'cli-server' && ! ini_get('opcache.enable')) {
+        if ($this->app->environment('testing')) {
             $this->app['events']->listen(RequestHandled::class, static function (RequestHandled $event): void {
                 $challenge = $event->request->header('X-Deployment-Challenge');
-                if ($event->request->is('up') && is_string($challenge) && preg_match('/^[a-f0-9]{64}$/D', $challenge)) {
+                if ($event->request->is('up') && is_string($challenge) && preg_match('/^[a-f0-9]{64}$/D', $challenge)
+                    && DeploymentRuntime::allowsProbe(PHP_SAPI, (bool) ini_get('opcache.enable'), $event->request->server->all())) {
                     $event->response->headers->set('Cache-Control', 'private, no-store');
                     $event->response->headers->set('X-Deployment-Runtime', DeploymentRuntime::loaded($challenge));
                 }

@@ -7,6 +7,14 @@ use Illuminate\Foundation\Application;
 
 final class DeploymentRuntime
 {
+    public static function allowsProbe(string $sapi, bool $opcacheEnabled, array $server): bool
+    {
+        return ! $opcacheEnabled && ($sapi === 'cli-server' || ($sapi === 'fpm-fcgi'
+            && ($server['LEGAL_DESK_DISPOSABLE_PROBE'] ?? null) === '1'
+            && ($server['REMOTE_ADDR'] ?? null) === '127.0.0.1'
+            && ($server['HTTPS'] ?? null) === 'on'));
+    }
+
     // The updater separately verifies the two locks against the exact Git commit.
     public static function expected(string $root, string $challenge): string
     {
